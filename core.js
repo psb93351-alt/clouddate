@@ -59,7 +59,8 @@
       const dn = dayNum(date);
       if (dn >= t && dn <= t + H) out.push(Object.assign({ date, title, kind, dday: dn - t }, extra || {}));
     };
-    const first = opt.firstMet;
+    // 100일·주년은 사귄 날 기준 (사귄 날이 없으면 처음 만난 날 기준)
+    const dating = parse(opt.datingStart) ? opt.datingStart : null, first = dating || opt.firstMet;
     if (parse(first)) {
       const cur = dayCount(first, today);
       // 100일 단위 (N일째가 되는 날 = 시작일 + N-1)
@@ -72,11 +73,11 @@
         if (yr >= 1) push(yearly(pad(fp.m) + '-' + pad(fp.d), y), yr + '주년', 'y', { n: yr });
       }
     }
-    if (parse(opt.datingStart) && opt.datingStart !== first) {
-      const dp = parse(opt.datingStart), ty = parse(today).y;
+    if (dating && parse(opt.firstMet) && opt.firstMet !== dating) { // 처음 만난 날도 따로 챙기기
+      const mp = parse(opt.firstMet), ty = parse(today).y;
       for (let y = ty; y <= ty + 2; y++) {
-        const yr = y - dp.y;
-        if (yr >= 1) push(yearly(pad(dp.m) + '-' + pad(dp.d), y), '사귄 지 ' + yr + '주년', 'y2', { n: yr });
+        const yr = y - mp.y;
+        if (yr >= 1) push(yearly(pad(mp.m) + '-' + pad(mp.d), y), '처음 만난 지 ' + yr + '년', 'y2', { n: yr });
       }
     }
     const ty = parse(today).y;

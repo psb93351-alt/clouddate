@@ -115,6 +115,7 @@ const annOpt = () => ({
   birthdays: ['him', 'her'].filter(w => S.profile[w].birthday).map(w => ({ name: nm(w), date: S.profile[w].birthday })).concat(petList().filter(p => p.birthday).map(p => ({ name: '🐾 ' + p.name, date: p.birthday }))),
   custom: S.customAnn
 });
+const loveStart = () => (CD.parse(S.profile.datingStart) ? S.profile.datingStart : S.profile.firstMet); // 사귄 날 (없으면 처음 만난 날)
 const sortDates = () => S.dates.slice().sort((a, b) => (a.date || '').localeCompare(b.date || ''));
 const upcomingDates = () => sortDates().filter(d => d.status !== 'done' && d.date && CD.diffDays(today(), d.date) >= 0);
 
@@ -184,7 +185,7 @@ function countCard() {
   const box = (cls, lbl, n, d) => '<div class="' + cls + '"><p class="lbl">' + lbl + '</p><p class="n">' + n.toLocaleString('ko-KR') + '<small>일째</small></p><p class="tiny">' + CD.korDate(d) + '</p></div>';
   return '<div class="card count"><p class="story">우리 이야기</p>' +
     (dating != null
-      ? '<div class="count2">' + box('', '처음 만난 지', met, p.firstMet) + box('her-c', '사귄 지', dating, p.datingStart) + '</div>'
+      ? '<div class="count2">' + box('her-c', '사귄 지', dating, p.datingStart) + box('', '처음 만난 지', met, p.firstMet) + '</div>'
       : '<p class="lbl" style="margin-top:6px">처음 만난 지</p><p class="n">' + met.toLocaleString('ko-KR') + '<small>일째</small></p><p class="tiny">' + CD.korDate(p.firstMet) + ' 처음 만난 날부터</p>' +
         '<button class="btn line sm" style="margin-top:10px" data-act="couple">사귄 날 추가하기</button>') +
     (p.intro ? '<p class="tiny" style="margin-top:10px">' + esc(p.intro) + '</p>' : '') + '</div>';
@@ -694,12 +695,12 @@ function renderCal() {
 // ---------- 추억 / 보상 ----------
 function fullYears(a, b) { const p = CD.parse(a), q = CD.parse(b); if (!p || !q) return 0; return q.y - p.y - ((q.m < p.m || (q.m === p.m && q.d < p.d)) ? 1 : 0); }
 function rewards() {
-  const done = S.dates.filter(d => d.status === 'done'), n = CD.dayCount(S.profile.firstMet, today());
+  const done = S.dates.filter(d => d.status === 'done'), n = CD.dayCount(loveStart(), today());
   const photos = done.reduce((s, d) => s + ((d.memory || {}).photos || []).length, 0);
   const cafes = new Set(done.flatMap(d => (d.places || []).filter(p => p.category === '카페' && !p.skipped).map(p => p.name)));
   const stay = done.some(d => d.days > 1 || (d.places || []).some(p => LODGING.includes(p.category) && !p.skipped));
   const drive = done.some(d => d.transport === 'car' || Object.values(d.segs || {}).some(s => s.mode === 'car'));
-  const years = fullYears(S.profile.firstMet, today());
+  const years = fullYears(loveStart(), today());
   const R = (name, got, why, icon, prog) => ({ name, got: !!got, why, icon, prog });
   return [
     R('첫 데이트 액자', done.length >= 1, '첫 데이트 완료', IC.cam, Math.min(1, done.length)),
@@ -725,7 +726,7 @@ function renderMem() {
     (done.length ? '<div class="polas">' + done.map(d => { const m = d.memory || {}, ph = (m.photos || [])[0];
       return '<button class="pola" data-act="memEdit" data-id="' + d.id + '"><div class="ph">' + (ph ? '<img src="' + esc(ph) + '" alt="" loading="lazy">' : IC.bearEmpty) + '</div><b>' + esc(d.title) + '</b><span class="tiny">' + CD.korDate(d.date) + (m.rating ? ' · 만족 ' + m.rating + '/5' : '') + '</span>' + (m.line && (m.line.him || m.line.her) ? '<p class="tiny" style="margin-top:4px">“' + esc(m.line[S.me] || m.line[other(S.me)]) + '”</p>' : '') + '</button>'; }).join('') + '</div>'
       : '<div class="card"><div class="empty">' + IC.bearEmpty + '<b>아직 추억이 없어요</b><br>데이트를 마치고 “완료 → 추억으로”를 누르면 폴라로이드로 남아요.<br>기록이 없는 과거 데이트나 거리는 추정하지 않아요.</div></div>') +
-    '<div class="card" style="margin-top:14px"><h2>우리 기록</h2><div class="sum"><div><b>' + CD.dayCount(S.profile.firstMet, today()).toLocaleString('ko-KR') + '</b><span>함께한 날</span></div><div><b>' + done.length + '</b><span>기록된 데이트</span></div><div><b>' + done.reduce((s, d) => s + ((d.memory || {}).photos || []).length, 0) + '</b><span>사진</span></div></div>' +
+    '<div class="card" style="margin-top:14px"><h2>우리 기록</h2><div class="sum"><div><b>' + CD.dayCount(loveStart(), today()).toLocaleString('ko-KR') + '</b><span>' + (S.profile.datingStart ? '사귄 지' : '함께한 날') + '</span></div><div><b>' + done.length + '</b><span>기록된 데이트</span></div><div><b>' + done.reduce((s, d) => s + ((d.memory || {}).photos || []).length, 0) + '</b><span>사진</span></div></div>' +
     '<div class="sum" style="margin-top:8px"><div><b>' + S.hearts.length + '</b><span>하트</span></div><div><b>' + S.letters.length + '</b><span>편지</span></div><div><b>' + CD.fmtKm(done.reduce((s, d) => s + CD.timeline(d, {}).totals.carKm, 0)) + '</b><span>기록상 자동차</span></div></div></div>' +
     '<div class="card"><h2>하우스 아이템</h2><p class="tiny" style="margin-bottom:6px">실제 기록으로만 해금돼요. 광고·결제·뽑기 없음.</p>' + rw.map(r => '<div class="reward' + (r.got ? ' got' : '') + '"><i>' + (r.got ? r.icon : IC.lock) + '</i><div class="grow"><b>' + esc(r.name) + '</b>' + (r.got ? ' <span class="chip pink">획득</span>' : '') + '<div class="tiny">' + esc(r.why) + '</div>' + (r.got ? '' : '<div class="bar"><div style="width:' + Math.round(Math.min(1, r.prog || 0) * 100) + '%"></div></div>') + '</div></div>').join('') + '</div>' +
     '<div class="card tint"><h2>3단계 예정</h2><p class="muted">추억 지도(방문 완료 장소만 하트 핀), 커플 여권 도장, 연말 “우리의 한 해” 리포트, 타임캡슐은 운영 앱 3단계에서 연결돼요.</p></div>';

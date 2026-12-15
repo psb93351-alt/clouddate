@@ -1,5 +1,5 @@
 /* 구름데이트 오프라인 캐시: 앱 화면 파일을 저장해 두고, 인터넷이 없어도 열리게 함 */
-const VER = 'clouddate-v15';
+const VER = 'clouddate-v16';
 const SHELL = ['./', './index.html', './core.js', './bears.js', './app.js', './config.js', './store.js', './manifest.webmanifest', './icons/icon-192.png',
   'https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js',
   'https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/static/pretendard.css'];

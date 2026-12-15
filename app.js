@@ -1058,9 +1058,41 @@ async function mapSheet(focus) {
 
 
 // ---------- 여행지 추천 (카카오) ----------
+// 테마: 카카오 키워드 검색으로 찾고, 엉뚱한 결과(꽃집·주점 등)는 걸러요
+const BAD = /공간대여|유흥|주점|친목|꽃집|꽃배달|출판|곱창|막창|부동산|학원|병원|약국|은행|주유|세차|정비|파티룸/;
+const THEMES = {
+  night: { n: '🌃 야경', kws: ['전망대', '야경 명소', '야간 명소'], skip: /CE7|FD6|AD5|PK6/ },
+  spring: { n: '🌸 벚꽃·꽃', kws: ['벚꽃 명소', '꽃 축제', '수목원'], skip: /CE7|FD6|AD5|PK6/ },
+  summer: { n: '🏖 바다·계곡', kws: ['해수욕장', '계곡', '물놀이'], need: /해수욕장|해변|계곡|워터|물놀이|수영/ },
+  autumn: { n: '🍁 단풍·억새', kws: ['단풍 명소', '억새', '수목원'], skip: /CE7|FD6|AD5|PK6/ },
+  winter: { n: '❄️ 일출·온천', kws: ['해돋이 명소', '온천', '눈썰매'], skip: /CE7|FD6|AD5|PK6/ },
+  indoor: { n: '☔ 실내', kws: ['실내 데이트', '전시', '공방'], skip: /FD6|AD5|PK6/ },
+  winterDay: { n: '❄️ 온천·겨울', kws: ['온천', '눈썰매장'], need: /온천|스파|눈썰매|스키/ },
+  view: { n: '☕ 뷰 카페', kws: ['오션뷰 카페', '뷰 카페', '루프탑 카페'], cat: 'CE7' }
+};
+const SEASON_OF = m => m >= 3 && m <= 5 ? 'spring' : m >= 6 && m <= 8 ? 'summer' : m >= 9 && m <= 11 ? 'autumn' : 'winter';
+function themeArea() { // 검색에 붙일 지역 이름: "강원 강릉시 ..." → "강릉", "서울 성동구 ..." → "서울 성동구"
+  const src = (trip.c.addr && trip.c.addr !== '지역 중심' ? trip.c.addr : trip.c.name || trip.q).split(' ');
+  const city = src.find(t => /[시군]$/.test(t) && !/(특별시|광역시|특별자치시)$/.test(t) && t.length > 1);
+  if (city) return city.replace(/[시군]$/, '');
+  const gu = src.find(t => /구$/.test(t)); return gu ? src[0] + ' ' + gu : trip.q;
+}
+async function themeSearch(key, c, rad, area) {
+  const T = THEMES[key], seen = {}, out = [];
+  for (const kw of T.kws) {
+    const res = await kSearch({ kw: area + ' ' + (petOnly ? '애견동반 ' : '') + kw, cat: T.cat, c, radius: rad, sort: 'acc' }).catch(() => ({ list: [] }));
+    res.list.forEach(x => { if (seen[x.id] || BAD.test(x.cat + x.name) || (T.skip && T.skip.test(x.group)) || (T.need && !T.need.test(x.cat + x.name))) return; seen[x.id] = 1; out.push(x); });
+  }
+  return out;
+}
+
 const TRIP = [['AT4', '볼거리'], ['FD6', '맛집'], ['CE7', '카페'], ['CT1', '문화·전시'], ['AD5', '숙소'], ['PK6', '주차장']];
 let trip = { q: '', c: null, cands: [], cat: 'AT4', rad: 5000, page: 1, list: [], more: false }, petOnly = false;
 try { const t0 = JSON.parse(localStorage.getItem('clouddate.trip') || 'null'); if (t0 && t0.c) Object.assign(trip, { q: t0.q, c: t0.c }); } catch (e) { }
+function themeChips() {
+  const cur = SEASON_OF(CD.parse(today()).m), keys = [cur, 'night', 'view', 'indoor'].concat(['spring', 'summer', 'autumn', 'winter'].filter(k => k !== cur));
+  return keys.map(k => '<button class="chip' + ('T:' + k === trip.cat ? ' on' : ' gray') + '" data-act="tripCat" data-k="T:' + k + '">' + THEMES[k].n + (k === cur ? ' <small>이번 계절</small>' : '') + '</button>').join('');
+}
 function tripSheet() {
   const tabs = TRIP.map(([k, n]) => '<button class="chip' + (k === trip.cat ? ' on' : ' gray') + '" data-act="tripCat" data-k="' + k + '">' + n + '</button>').join('');
   const rads = [[2000, '2km'], [5000, '5km'], [10000, '10km'], [20000, '20km']].map(([v, n]) => '<button class="chip' + (v === trip.rad ? ' on' : ' gray') + '" data-act="tripRad" data-k="' + v + '">' + n + '</button>').join('');
@@ -1068,12 +1100,66 @@ function tripSheet() {
     '<p class="tiny">가는 곳을 적으면 근처 볼거리·맛집·카페·숙소를 찾아 줘요. 예: 포항, 강릉 안목해변, 경주 황리단길</p>' +
     '<div class="row" style="gap:6px;margin:8px 0"><input class="in" id="tr-q" style="flex:1" placeholder="여행지 입력" value="' + esc(trip.q) + '"><button class="btn" data-act="tripGo">찾기</button></div>' +
     (trip.c ? '<p class="tiny">기준: <b>' + esc(trip.c.name) + '</b> ' + esc(trip.c.addr || '') + (trip.cands.length > 1 ? ' · <a href="#" data-act="tripPick">다른 곳?</a>' : '') + '</p><div id="trWx" class="tiny" style="margin:6px 0"></div>' +
-      '<div class="row" style="gap:6px;flex-wrap:wrap;margin:8px 0 4px">' + tabs + '</div><div class="row" style="gap:6px;margin-bottom:6px"><button class="chip' + (petOnly ? ' on' : ' gray') + '" data-act="petOnly" data-r="trip">🐾 애견동반만</button></div><div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:6px"><span class="tiny">반경</span>' + rads + '</div><div id="trList"><p class="muted">찾는 중…</p></div>' : ''));
+      '<button class="btn wide pink" style="margin:6px 0 10px" data-act="course">🗺 ' + esc(themeArea()) + ' 하루 코스 짜 줘</button>' +
+      '<div class="row" style="gap:6px;flex-wrap:wrap;margin:8px 0 4px">' + tabs + '</div><div class="row" style="gap:6px;flex-wrap:wrap;margin:4px 0 4px">' + themeChips() + '</div><div class="row" style="gap:6px;margin-bottom:6px"><button class="chip' + (petOnly ? ' on' : ' gray') + '" data-act="petOnly" data-r="trip">🐾 애견동반만</button></div><div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:6px"><span class="tiny">반경</span>' + rads + '</div><div id="trList"><p class="muted">찾는 중…</p></div>' : ''));
   const q = document.getElementById('tr-q'); q.addEventListener('keydown', ev => { if (ev.key === 'Enter') A.tripGo(); });
   if (!trip.c) { setTimeout(() => q.focus(), 100); return; }
   getWeather(trip.c).then(w => { const el = document.getElementById('trWx'); if (!el) return; const D = w.daily || {};
     el.innerHTML = '<div class="warn info">' + esc(trip.c.name) + ' 날씨 · 오늘 ' + (wxDayLine(w, today()) || '-') + (D.time && D.time[1] ? '<br>내일 ' + wxDayLine(w, D.time[1]) : '') + '</div>'; }).catch(() => {});
   tripLoad(true);
+}
+
+// ---------- 하루 코스 자동 짜기 (카카오 검색 + 가까운 순 연결, AI 아님) ----------
+let course = null;
+const COURSE_SLOTS = season => [
+  { k: 'spot', label: '볼거리', at: 'AT4', kw: '가볼만한곳', stay: 90, icon: '📍' },
+  { k: 'lunch', label: '점심', at: 'FD6', kw: '맛집', stay: 70, icon: '🍽' },
+  { k: 'cafe', label: '카페', theme: 'view', at: 'CE7', kw: '카페', stay: 60, icon: '☕' },
+  { k: 'season', label: THEMES[season].n.replace(/^\S+ /, ''), theme: season === 'winter' ? 'winterDay' : season, stay: 80, icon: THEMES[season].n.split(' ')[0] },
+  { k: 'dinner', label: '저녁', at: 'FD6', kw: '맛집', stay: 80, icon: '🍽' },
+  { k: 'night', label: '야경', theme: 'night', stay: 40, icon: '🌃' }
+];
+async function buildCourse(shuffle) {
+  const area = themeArea(), c = trip.c, rad = Math.max(trip.rad, 12000), season = SEASON_OF(CD.parse(course.date).m);
+  const slots = COURSE_SLOTS(season), used = {}, picks = [];
+  for (const sl of slots) {
+    let pool = sl.theme ? await themeSearch(sl.theme, c, rad, area) : [];
+    if (pool.length < 3 && sl.at) { const r0 = await kSearch({ kw: area + ' ' + (petOnly && sl.at !== 'AT4' ? '애견동반 ' : '') + sl.kw, cat: sl.at, c, radius: rad, sort: 'acc' }).catch(() => ({ list: [] })); pool = pool.concat(r0.list.filter(x => !BAD.test(x.cat + x.name))); }
+    const food = k => k === 'lunch' || k === 'dinner' || k === 'cafe';
+    if (sl.k === 'lunch' || sl.k === 'dinner') pool = pool.filter(x => !/제과|베이커리|카페|디저트|아이스크림|간식|떡/.test(x.cat));
+    pool = pool.filter(x => !used[x.id] && !picks.some(p => p.p.name === x.name || (!food(sl.k) && !food(p.sl.k) && CD.straightKm(p.p, x) < 0.7))).slice(0, 12); // 비슷한 곳(700m 안 볼거리) 겹치지 않게
+    if (!pool.length) continue;
+    const prev = picks.length ? picks[picks.length - 1].p : null;
+    // 점수: 인기(검색 순위) + 앞 장소와의 거리. "다시 짜기"는 약간 섞어요
+    const score = (x, i) => i * 1.2 + (prev ? CD.straightKm(prev, x) : 0) * (sl.k === 'lunch' || sl.k === 'dinner' || sl.k === 'cafe' ? 1.6 : 0.7) + (shuffle ? Math.random() * 6 : 0);
+    const best = pool.map((x, i) => [x, score(x, i)]).sort((a, b) => a[1] - b[1])[0][0];
+    used[best.id] = 1; picks.push({ sl, p: best });
+  }
+  // 시간표: 시작 시각 + 머무는 시간 + 이동(직선거리×1.4 ÷ 시속 30km 어림)
+  let t = CD.hm2min ? CD.hm2min(course.start) : (+course.start.slice(0, 2)) * 60 + (+course.start.slice(3)), km = 0;
+  const dusk = { spring: 19 * 60, summer: 19 * 60 + 50, autumn: 18 * 60 + 20, winter: 17 * 60 + 40 }[season]; // 야경은 해 진 뒤로
+  picks.forEach((x, i) => { if (i) { const d = CD.straightKm(picks[i - 1].p, x.p) * 1.4; km += d; t += Math.max(5, Math.round(d / 30 * 60 / 5) * 5); } if (x.sl.k === 'night') t = Math.max(t, dusk); if (x.sl.k === 'dinner') t = Math.max(t, 17 * 60 + 30); if (x.sl.k === 'lunch') t = Math.max(t, 11 * 60 + 30); x.at = t; t += x.sl.stay; });
+  course.picks = picks; course.km = km; course.end = t;
+}
+const mm2hm = m => String(Math.floor(m / 60) % 24).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
+function courseHtml() {
+  if (!course.picks) return '<p class="muted">코스 짜는 중… (장소 여러 개를 찾느라 몇 초 걸려요)</p>';
+  if (!course.picks.length) return '<p class="muted">장소를 찾지 못했어요. 여행지를 조금 더 넓게(도시 이름) 적어 보세요.</p>';
+  kCache = [];
+  return course.picks.map((x, i) => '<div class="dd" style="align-items:flex-start"><span class="badge">' + mm2hm(x.at) + '</span><div class="grow"><p class="tiny">' + x.sl.icon + ' ' + esc(x.sl.label) + (i ? ' · 앞 장소에서 약 ' + CD.straightKm(course.picks[i - 1].p, x.p).toFixed(1) + 'km' : '') + '</p>' + kCard(Object.assign({}, x.p, { dist: null }), null, false).replace('class="card" style="padding:12px;margin:8px 0"', 'class="card" style="padding:10px;margin:4px 0"') + '</div></div>').join('') +
+    '<p class="tiny">총 이동 약 ' + course.km.toFixed(1) + 'km · ' + mm2hm(course.end) + '쯤 끝나요. 시간은 직선거리로 어림잡은 값이라 데이트로 만든 뒤 "경로 자동 계산"으로 실제 거리를 확인해 주세요.</p>';
+}
+async function courseSheet(shuffle) {
+  if (!course || course.area !== trip.c.name) { const sat = CD.addDays(today(), (6 - new Date(today() + 'T00:00:00Z').getUTCDay() + 7) % 7 || 7); course = { area: trip.c.name, date: sat, start: '11:00' }; }
+  course.picks = null;
+  const draw = () => openSheet('<h2>' + esc(themeArea()) + ' 하루 코스<button class="btn sm line" data-act="trip">뒤로</button></h2>' +
+    '<div class="grid2">' + inp('co-date', '언제', course.date, { type: 'date' }) + inp('co-start', '출발 시각', course.start, { type: 'time' }) + '</div>' +
+    '<p class="tiny">' + THEMES[SEASON_OF(CD.parse(course.date).m)].n + ' 계절 테마 + 야경까지 넣어서, 가까운 곳끼리 이어 짰어요.' + (petOnly ? ' 🐾 애견동반으로 찾았어요.' : '') + '</p><div id="coBody" style="margin-top:8px">' + courseHtml() + '</div>' +
+    (course.picks && course.picks.length ? '<div class="grid2" style="margin-top:10px"><button class="btn line" data-act="courseRe">다른 코스로</button><button class="btn pink" data-act="courseMake">이 코스로 데이트 만들기</button></div>' : ''));
+  draw();
+  ['co-date', 'co-start'].forEach(id => { const el = document.getElementById(id); if (el) el.addEventListener('change', () => { course.date = val('co-date') || course.date; course.start = val('co-start') || course.start; courseSheet(false); }); });
+  if (!(await kakaoOK())) { const b = document.getElementById('coBody'); if (b) b.innerHTML = '<div class="warn">카카오 검색을 불러오지 못했어요.</div>'; return; }
+  await buildCourse(shuffle); if (document.getElementById('coBody')) { draw(); ['co-date', 'co-start'].forEach(id => { const el = document.getElementById(id); if (el) el.addEventListener('change', () => { course.date = val('co-date') || course.date; course.start = val('co-start') || course.start; courseSheet(false); }); }); }
 }
 async function tripLoad(reset) {
   const box = () => document.getElementById('trList');
@@ -1086,6 +1172,9 @@ async function tripLoad(reset) {
       for (const [kw, f] of [[' 애견놀이터'], [' 펫파크'], [' 애견동반', 1]]) { const r0 = await kSearch({ kw: area + kw, c: trip.c, radius: trip.rad, sort: 'acc' }).catch(() => ({ list: [] }));
         r0.list.forEach(x => { if (seen[x.id] || (f && /CE7|FD6|AD5|PK6/.test(x.group))) return; seen[x.id] = 1; out.push(x); }); }
       return { list: out, more: false, total: out.length }; };
+    if (trip.cat.startsWith('T:')) { const list = await themeSearch(trip.cat.slice(2), trip.c, Math.max(trip.rad, 10000), themeArea()); trip.list = list; if (!box()) return;
+      box().innerHTML = '<p class="tiny">' + THEMES[trip.cat.slice(2)].n + ' · ' + list.length + '곳 (반경 ' + Math.max(trip.rad, 10000) / 1000 + 'km)</p>' + (list.length ? list.map(p => kCard(p, trip.c, true)).join('') : '<p class="muted">이 근처에서는 찾지 못했어요. 다른 테마를 골라 보세요.</p>') +
+        '<p class="tiny" style="margin-top:8px">카카오에서 "' + esc(themeArea()) + ' ' + esc(THEMES[trip.cat.slice(2)].kws.join(' / ')) + '"로 찾은 장소예요. 꽃·단풍 시기, 야간 개장, 운영 여부는 그해 상황에 따라 달라요.</p>'; return; }
     const res = petOnly && trip.cat === 'AT4' ? (trip.page > 1 ? { list: [], more: false } : await petSpots()) : trip.cat === 'PK6' ? await kSearch({ cat: 'PK6', c: trip.c, radius: trip.rad, sort: 'dist', page: trip.page })
       : await kSearch({ kw: area + ' ' + word, cat: petOnly && trip.cat === 'AT4' ? null : trip.cat, c: trip.c, radius: trip.rad, sort: 'acc', page: trip.page });
     trip.list = trip.list.concat(res.list); trip.more = res.more; if (!box()) return;
@@ -1228,6 +1317,17 @@ const A = {
     if (c.every) { c.next = CD.addDays(c.next > t ? c.next : t, c.every); toast('다음 ' + c.kind + ': ' + CD.korDate(c.next, true)); }
     else { S.house.care = S.house.care.filter(x => x !== c); toast(c.kind + ' 완료!'); }
     S.house.care = S.house.care.slice(); save('챙김 완료: ' + careTitle(c)); render(); },
+  course: () => courseSheet(false),
+  courseRe: () => courseSheet(true),
+  courseMake: () => { if (!course || !course.picks || !course.picks.length) return;
+    const area = themeArea(), ps = course.picks;
+    const d = { id: uid(), places: [], segs: {}, expenses: [], checklist: [], status: 'planned', createdBy: S.me, privMemo: {},
+      title: area + ' 하루 코스', date: course.date, days: 1, startTime: course.start, endTime: mm2hm(course.end), region: area, transport: 'car',
+      origin: { name: '출발지' }, origin2: { name: '' }, meet: '', final: { name: '' }, budget: null, memo: '여행지 추천에서 자동으로 짠 코스 (카카오 검색 기준)', updatedBy: S.me, updatedAt: Date.now() };
+    ps.forEach(x => { const p = x.p, cat = x.sl.k === 'night' ? '관광지' : kCatToApp(p) === '기타' ? '관광지' : kCatToApp(p);
+      d.places.push({ id: uid(), addedBy: S.me, name: p.name, lat: p.lat, lng: p.lng, address: p.addr, phone: p.phone, link: p.url || kakaoPin(p), source: 'kakao', category: cat, day: 1, stayMin: x.sl.stay,
+        reservation: { status: 'none' }, parking: {}, lodging: {}, memo: x.sl.label + ' · 카카오 장소 · ' + p.cat, verifiedAt: '', updatedBy: S.me }); });
+    S.dates.push(d); save('코스로 데이트 생성: ' + d.title); closeSheet(); route.dateId = d.id; route.sub = 'route'; go('date'); toast('🗺 ' + d.title + ' 만들었어요! "경로 자동 계산"으로 실제 거리를 확인해 보세요'); },
   trip: () => tripSheet(),
   tripGo: async () => { const q = val('tr-q'); if (!q) return toast('여행지를 입력해 주세요.');
     if (!(await kakaoOK())) return toast('카카오 검색을 불러오지 못했어요.');

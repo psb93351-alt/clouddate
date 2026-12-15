@@ -540,16 +540,20 @@
 
 
   // ---------- 반려동물 (곰들 앞) ----------
+  P.PET_COLORS = [['흰색', 0xfbf8f2], ['크림', 0xf3e2c4], ['살구', 0xd9a066], ['치즈', 0xf2b56b], ['레드', 0xb5603a], ['밝은 갈색', 0x8a5a3c], ['초코', 0x5b3a29], ['회색', 0x9a9aa0], ['검정', 0x2b2627]];
+  P.ACC_COLORS = [['분홍', 0xff9fc2], ['하늘', 0x64b5f6], ['빨강', 0xff6b6b], ['노랑', 0xffd166], ['민트', 0x78cfae], ['보라', 0xb9a6f5], ['흰색', 0xfffaf0]];
+  P.ACCS = [['ribbon', '리본'], ['bandana', '반다나'], ['collar', '목걸이'], ['pearl', '진주 목걸이'], ['none', '없음']];
   P.PETS = [
-    { key: 'ari', name: '아리', kind: 'cat', color: 0xfdfcf9, x: -1.26, z: -0.02, ry: 0.42 },
-    { key: 'jjokkomi', name: '쪼꼬미', kind: 'poodle', color: 0x5b3a29, x: -0.63, z: 0.12, ry: 0.22, sc: 1.08, acc: 'pearl', tag: '#c8a27a' },
-    { key: 'ddonggeul', name: '똥글', kind: 'poodle', color: 0xd9a066, x: 0, z: 0.2, ry: 0, sc: 0.98, round: true, acc: 'bandana', tag: '#64b5f6' },
-    { key: 'jjokko', name: '쪼꼬', kind: 'poodle', color: 0x8a5a3c, x: 0.63, z: 0.12, ry: -0.22, acc: 'ribbon', tag: '#ff9fc2' },
-    { key: 'kkakka', name: '까까', kind: 'chihuahua', color: 0x2b2627, x: 1.26, z: -0.02, ry: -0.42, sc: 0.95, tag: '#ff6b6b' }
+    { key: 'ari', name: '아리', kind: 'cat', color: 0xfdfcf9, acc: 'collar', accColor: 0xff9fc2, x: -1.26, z: -0.02, ry: 0.42, tag: '#b9a6f5' },
+    { key: 'jjokkomi', name: '쪼꼬미', kind: 'poodle', color: 0x5b3a29, x: -0.63, z: 0.12, ry: 0.22, sc: 1.08, acc: 'pearl', accColor: 0xfffaf0, tag: '#c8a27a' },
+    { key: 'ddonggeul', name: '똥글', kind: 'poodle', color: 0xd9a066, x: 0, z: 0.2, ry: 0, sc: 0.98, round: true, acc: 'bandana', accColor: 0x64b5f6, tag: '#64b5f6' },
+    { key: 'jjokko', name: '쪼꼬', kind: 'poodle', color: 0x8a5a3c, x: 0.63, z: 0.12, ry: -0.22, acc: 'ribbon', accColor: 0xff9fc2, tag: '#ff9fc2' },
+    { key: 'kkakka', name: '까까', kind: 'chihuahua', color: 0x2b2627, x: 1.26, z: -0.02, ry: -0.42, sc: 0.95, acc: 'collar', accColor: 0xff6b6b, tag: '#ff6b6b' }
   ];
-  P.makePets = function (o) {
-    this.pets = this.PETS.map((d, i) => {
-      const pet = this['make_' + d.kind](d); pet.d = d; pet.i = i;
+  P.makePets = function (o, over) {
+    this._petLayout = o; over = over || {};
+    this.pets = this.PETS.map(d0 => Object.assign({}, d0, over[d0.key] || {})).filter(d => !d.hidden).map((d, i) => {
+      const pet = this['make_' + d.kind](d); pet.d = d; pet.i = i; this.petAcc(pet, d);
       pet.home = new this.THREE.Vector3(o.x + d.x * o.sc, 0.06, o.z + d.z * o.sc);
       pet.root.position.copy(pet.home); pet.root.rotation.y = d.ry; pet.root.scale.setScalar((d.sc || 1) * o.sc);
       pet.tag = this.makeTag(''); pet.tag.scale.set(0.82, 0.205, 1); pet.tag.position.set(0, pet.top + 0.2, 0); pet.root.add(pet.tag);
@@ -558,6 +562,20 @@
       pet.root.traverse(m => { if (m.isMesh || m.isSprite) m.userData.pet = i; });
       this.scene.add(pet.root); return pet;
     });
+  };
+  P.setPets = function (over) { // 털색·이름·소품 바꾸기 (다시 만들기)
+    (this.pets || []).forEach(p => { this.scene.remove(p.root); p.root.traverse(m => { if (m.geometry) m.geometry.dispose(); }); });
+    this.makePets(this._petLayout, over); this.kick();
+  };
+  P.petAcc = function (pet, d) { // 소품: 리본(머리) / 반다나·목걸이·진주(목)
+    const THREE = this.THREE, A = pet.anchor, m = this.mat(d.accColor != null ? d.accColor : 0xff9fc2, d.acc === 'pearl' ? 0.25 : 0.6);
+    if (d.acc === 'ribbon') { const bow = new THREE.Group(); bow.position.set(A.bow[0], A.bow[1], A.bow[2]); bow.rotation.z = -0.3; pet.head.add(bow);
+      [-1, 1].forEach(s => { const w = this.mesh(new THREE.ConeGeometry(0.06, 0.1, 14), m, bow, [0.05 * s, 0, 0]); w.rotation.z = s * Math.PI / 2; w.scale.set(1, 1, 0.55); }); this.mesh(new THREE.SphereGeometry(0.03, 10, 8), m, bow, [0, 0, 0.01]); }
+    const N = A.neck;
+    if (d.acc === 'collar' || d.acc === 'bandana') this.mesh(new THREE.TorusGeometry(N.r, d.acc === 'collar' ? 0.018 : 0.03, 8, 20), m, pet.body, [0, N.y, N.z], [1, 1, 0.85]).rotation.x = Math.PI / 2 - N.tilt;
+    if (d.acc === 'collar') this.mesh(new THREE.SphereGeometry(0.025, 8, 6), this.mat(0xffd166, 0.3, { metalness: 0.3 }), pet.body, [0, N.y - 0.04, N.z + N.r * 0.95]);
+    if (d.acc === 'bandana') { const tri = this.mesh(new THREE.ConeGeometry(N.r * 0.7, N.r * 1.1, 3), m, pet.body, [0, N.y - N.r * 0.6, N.z + N.r * 0.85]); tri.rotation.set(0.35 + Math.PI, 0, 0); tri.scale.set(1, 1, 0.35); }
+    if (d.acc === 'pearl') for (let i = 0; i < 11; i++) { const a = Math.PI * (0.1 + i * 0.08); this.mesh(new THREE.SphereGeometry(0.022, 8, 6), m, pet.body, [Math.cos(a) * N.r * 1.15, N.y - Math.sin(a) * 0.05, N.z + Math.sin(a) * N.r * 0.6]); }
   };
   P.petEyes = function (head, x, y, z, r) {
     const S = (q, w, h) => new this.THREE.SphereGeometry(q, w || 14, h || 10), hi = this.mat(0xffffff, 0.2, { emissive: 0xffffff, emissiveIntensity: 0.6 });
@@ -585,12 +603,7 @@
     const tail = new THREE.Group(); tail.position.set(0, 0.48, -0.3); body.add(tail);
     this.mesh(new THREE.CylinderGeometry(0.025, 0.03, 0.12, 8), fur, tail, [0, 0.05, -0.02]).rotation.x = -0.5;
     this.mesh(S(0.085, 12, 10), fur, tail, [0, 0.12, -0.05]);
-    if (d.acc === 'ribbon') { const bow = new THREE.Group(); bow.position.set(0.04, 0.24, 0.02); bow.rotation.z = -0.3; head.add(bow); const m = this.mat(C.pinkDeep, 0.6);
-      [-1, 1].forEach(s => { const w = this.mesh(new THREE.ConeGeometry(0.06, 0.1, 14), m, bow, [0.05 * s, 0, 0]); w.rotation.z = s * Math.PI / 2; w.scale.set(1, 1, 0.55); }); this.mesh(S(0.03, 10, 8), m, bow, [0, 0, 0.01]); }
-    if (d.acc === 'bandana') { const m = this.mat(C.skyDeep, 0.7); this.mesh(new THREE.TorusGeometry(0.13, 0.03, 8, 20), m, body, [0, 0.55, 0.2], [1, 1, 0.8]).rotation.x = Math.PI / 2 - 0.5;
-      const tri = this.mesh(new THREE.ConeGeometry(0.09, 0.14, 3), m, body, [0, 0.47, 0.31]); tri.rotation.set(0.35 + Math.PI, 0, 0); tri.scale.set(1, 1, 0.35); }
-    if (d.acc === 'pearl') { const m = this.mat(0xfffaf0, 0.25, { metalness: 0.1 }); for (let i = 0; i < 11; i++) { const a = Math.PI * (0.1 + i * 0.08); this.mesh(S(0.022, 8, 6), m, body, [Math.cos(a) * 0.15, 0.55 - Math.sin(a) * 0.05, 0.18 + Math.sin(a) * 0.08]); } }
-    return { root, body, head, legs, tail, ears, eyes, top: 0.95, blinkAt: 1 + Math.random() * 3 };
+    return { root, body, head, legs, tail, ears, eyes, top: 0.95, anchor: { bow: [0.04, 0.24, 0.02], neck: { y: 0.55, z: 0.2, r: 0.13, tilt: 0.5 } }, blinkAt: 1 + Math.random() * 3 };
   };
   P.make_cat = function (d) { // 앉아 있는 흰 고양이
     const THREE = this.THREE, S = (q, w, h) => new THREE.SphereGeometry(q, w || 18, h || 14);
@@ -611,17 +624,16 @@
     [-1, 1].forEach(s => [0.02, -0.02].forEach(dy => { const w = this.mesh(new THREE.CylinderGeometry(0.003, 0.003, 0.14, 4), dark, head, [0.13 * s, -0.04 + dy, 0.12], null, false); w.rotation.z = Math.PI / 2 + dy * 4 * s; }));
     const tail = new THREE.Group(); tail.position.set(0.12, 0.06, -0.2); body.add(tail);
     const tt = this.mesh(new THREE.TorusGeometry(0.17, 0.035, 8, 20, Math.PI * 1.1), fur, tail, [0.08, 0, 0.05]); tt.rotation.x = Math.PI / 2; tt.rotation.z = -0.4;
-    return { root, body, head, legs, tail, ears, eyes, top: 0.85, cat: true, blinkAt: 1 + Math.random() * 3 };
+    return { root, body, head, legs, tail, ears, eyes, top: 0.85, cat: true, anchor: { bow: [0.04, 0.16, 0.04], neck: { y: 0.45, z: 0.07, r: 0.11, tilt: 0.3 } }, blinkAt: 1 + Math.random() * 3 };
   };
   P.make_chihuahua = function (d) { // 장모 치와와: 큰 귀 + 귀털 + 풍성한 꼬리
     const THREE = this.THREE, S = (q, w, h) => new THREE.SphereGeometry(q, w || 18, h || 14);
-    const fur = this.mat(d.color, 1), soft = this.mat(0x3d3637, 1), red = this.mat(0xff6b6b, 0.6), dark = this.mat(0x0f0c0d, 0.35);
+    const fur = this.mat(d.color, 1), soft = this.mat(0x3d3637, 1), dark = this.mat(0x0f0c0d, 0.35);
     const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
     this.mesh(S(0.15), fur, body, [0, 0.3, -0.02], [1, 0.9, 1.3]);
     this.mesh(S(0.11, 14, 12), soft, body, [0, 0.3, 0.12], [1.1, 1.1, 0.8]); // 가슴 털
     const legs = [[0.07, 0.1], [-0.07, 0.1], [0.07, -0.13], [-0.07, -0.13]].map(q => { const g = new THREE.Group(); g.position.set(q[0], 0.22, q[1]); body.add(g);
       this.mesh(new THREE.CylinderGeometry(0.028, 0.024, 0.2, 8), fur, g, [0, -0.09, 0]); this.mesh(S(0.034, 8, 6), fur, g, [0, -0.19, 0.01]); return g; });
-    this.mesh(new THREE.TorusGeometry(0.085, 0.018, 6, 18), red, body, [0, 0.43, 0.12], [1, 1, 0.9]).rotation.x = Math.PI / 2 - 0.4; // 목걸이
     const head = new THREE.Group(); head.position.set(0, 0.56, 0.16); body.add(head);
     this.mesh(S(0.15), fur, head, [0, 0, 0], [1.08, 1, 1]); // 사과머리
     this.mesh(S(0.065, 12, 10), soft, head, [0, -0.06, 0.12], [1, 0.8, 1]); // 주둥이
@@ -632,7 +644,7 @@
       [0.02, 0.08, 0.14].forEach((y, i) => this.mesh(S(0.04, 8, 6), soft, e, [0.075 * s, y, -0.01], [0.8, 1.2, 0.8])); return e; }); // 귀털
     const tail = new THREE.Group(); tail.position.set(0, 0.36, -0.2); body.add(tail);
     const plume = this.mesh(S(0.08, 12, 10), soft, tail, [0, 0.12, -0.05], [0.8, 1.7, 0.9]); plume.rotation.x = -0.5;
-    return { root, body, head, legs, tail, ears, eyes, top: 0.88, blinkAt: 1 + Math.random() * 3 };
+    return { root, body, head, legs, tail, ears, eyes, top: 0.88, anchor: { bow: [0.02, 0.15, 0.03], neck: { y: 0.43, z: 0.12, r: 0.085, tilt: 0.4 } }, blinkAt: 1 + Math.random() * 3 };
   };
   P.petTick = function (dt) {
     if (!this.pets) return;
@@ -645,6 +657,11 @@
       const wag = p.cat ? Math.sin(t * 1.4 + p.wagPh) * 0.25 : Math.sin(t * (dancing || p.hop > 0 ? 22 : 9) + p.wagPh) * 0.55;
       p.tail.rotation.y = wag * k;
       p.ears.forEach((e, i) => { e.rotation.x = Math.sin(t * 1.7 + i + j) * 0.06 * k; });
+      const walk = this.anims.find(a => a.name === 'walk');
+      if (walk && k) { const q = Math.min(1, walk.t / walk.dur), sp = this._petLayout ? this._petLayout.sc : 1;
+        p.root.position.x += Math.sin(q * Math.PI * 2) * 0.35 * sp; p.root.position.z += Math.sin(Math.PI * q) * 0.25 * sp; p.root.position.y += Math.abs(Math.sin(walk.t * 9 + j)) * 0.05;
+        p.legs.forEach((l, i) => l.rotation.x = Math.sin(walk.t * 12 + i * Math.PI + j) * 0.6); p.tail.rotation.y = Math.sin(t * 20 + j) * 0.6; }
+      else p.legs.forEach(l => l.rotation.x = 0);
       if (dancing && k) { p.root.position.y += Math.abs(Math.sin(t * 6 + j * 0.9)) * 0.12 * k; p.body.rotation.z = Math.sin(t * 3 + j) * 0.12 * k; }
       if (p.hop > 0) { p.hop = Math.max(0, p.hop - dt); const q = 1 - p.hop / 1.1;
         p.root.position.y += Math.abs(Math.sin(q * Math.PI * 2)) * 0.32 * Math.max(k, 0.3); p.root.rotation.y = p.d.ry + Math.sin(q * Math.PI) * Math.PI * 2 * (k ? 1 : 0);

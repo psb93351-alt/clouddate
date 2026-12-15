@@ -102,7 +102,9 @@ function go(t) {
   document.querySelectorAll('#tabs button').forEach(b => { b.classList.toggle('on', b.dataset.tab === t); b.setAttribute('aria-current', b.dataset.tab === t ? 'page' : 'false'); });
   render(); window.scrollTo({ top: 0 });
 }
+let petSig = '{}';
 function render() {
+  { const sg = JSON.stringify((S.house && S.house.pets) || {}); if (sg !== petSig) { petSig = sg; applyPets(); } }
   if (!S.setup) return;
   ({ main: renderMain, home: renderHome, date: renderDate, cal: renderCal, mem: renderMem, us: renderUs })[tab]();
 }
@@ -110,7 +112,7 @@ function render() {
 // ---------- 날짜 / 기념일 ----------
 const annOpt = () => ({
   firstMet: S.profile.firstMet, datingStart: S.profile.datingStart,
-  birthdays: ['him', 'her'].filter(w => S.profile[w].birthday).map(w => ({ name: nm(w), date: S.profile[w].birthday })),
+  birthdays: ['him', 'her'].filter(w => S.profile[w].birthday).map(w => ({ name: nm(w), date: S.profile[w].birthday })).concat(petList().filter(p => p.birthday).map(p => ({ name: '🐾 ' + p.name, date: p.birthday }))),
   custom: S.customAnn
 });
 const sortDates = () => S.dates.slice().sort((a, b) => (a.date || '').localeCompare(b.date || ''));
@@ -131,7 +133,7 @@ function initHome3D() {
     homeWorld.setOutfit(S.house.outfit); homeWorld.setColors(S.house);
     homeWorld.setNames(S.profile.him.bearName || nm('him'), S.profile.her.bearName || nm('her'));
     homeWorld.onTap = (who, part) => { if (part === 'head') toast((S.profile[who].bearName || nm(who)) + ' 곰이 부끄러워해요'); };
-    homeWorld.onPetTap = petToast;
+    homeWorld.onPetTap = petToast; homeWorld.setPets(S.house.pets || {});
     situationAnim();
   } catch (e) { console.error(e); homeWorld = null; $('#hero').innerHTML = '<div class="fallback"><div>' + IC.bearEmpty + '<b>3D를 불러오지 못했어요</b></div></div><div class="names" id="heroNames"></div>'; heroNames(); }
 }
@@ -172,7 +174,7 @@ function initMain3D() {
     mainWorld.setOutfit(S.house.outfit);
     mainWorld.setNames(S.profile.him.bearName || nm('him'), S.profile.her.bearName || nm('her'));
     mainWorld.onTap = (who, part) => { if (part === 'head') toast((S.profile[who].bearName || nm(who)) + ' 곰이 부끄러워해요'); };
-    mainWorld.onPetTap = petToast;
+    mainWorld.onPetTap = petToast; mainWorld.setPets(S.house.pets || {});
     setTimeout(() => mainWorld && mainWorld.play('greet'), 600);
   } catch (e) { console.error(e); mainWorld = null; }
 }
@@ -278,7 +280,8 @@ function renderHome() {
   const week = [].concat(
     S.dates.filter(d => d.date >= t && d.date <= weekEnd).map(d => ({ date: d.date, title: d.title, kind: '데이트', id: d.id })),
     S.events.filter(e => e.date >= t && e.date <= weekEnd).map(e => ({ date: e.date, title: e.title, kind: e.type || '일정' })),
-    anns.filter(a => a.date <= weekEnd).map(a => ({ date: a.date, title: a.title, kind: '기념일' }))
+    anns.filter(a => a.date <= weekEnd).map(a => ({ date: a.date, title: a.title, kind: '기념일' })),
+    careList().filter(c => c.next <= weekEnd).map(c => ({ date: c.next < t ? t : c.next, title: careTitle(c) + (c.next < t ? ' (지남)' : ''), kind: '반려동물' }))
   ).sort((a, b) => a.date.localeCompare(b.date));
   const rew = rewards(), newest = rew.filter(r => r.got).slice(-1)[0];
   let html = countCard(); void n;
@@ -301,6 +304,7 @@ function renderHome() {
     '<button class="card tint" style="margin:0;text-align:left" data-act="go" data-t="us"><p class="tiny">' + esc(nm(other(S.me))) + '의 기분</p><b>' + (mood && !mood.hidden ? esc(mood.v) : '아직 공유 안 함') + '</b></button>' +
     '<button class="card tint" style="margin:0;text-align:left" data-act="go" data-t="us"><p class="tiny">받은 하트 · 편지</p><b>' + (recvHeart ? esc(recvHeart.kind) : '하트 없음') + (newLetters ? ' · 새 편지 ' + newLetters : '') + '</b></button></div></div>';
   // 날씨
+  html += petCard() + careCard();
   html += '<div class="card tint" id="wxHome"><h2>오늘 날씨</h2><p class="muted">날씨를 불러오는 중…</p></div>';
   // 이번 주
   html += '<div class="card"><h2>이번 주 일정</h2>' + (week.length ? week.map(w => '<div class="dd"><span class="badge">' + CD.shortDate(w.date).replace(/ .*/, '') + '</span><div class="grow"><b>' + esc(w.title) + '</b><div class="tiny">' + esc(w.kind) + ' · ' + CD.shortDate(w.date) + '</div></div></div>').join('')
@@ -657,6 +661,7 @@ function dayItems(date) {
   S.dates.filter(d => d.date && date >= d.date && date <= CD.addDays(d.date, (d.days || 1) - 1)).forEach(d => items.push({ k: 'd', t: d.title || '데이트', id: d.id }));
   S.events.filter(e => e.date === date || (e.yearly && e.date.slice(5) === date.slice(5) && e.date <= date)).forEach(e => items.push({ k: 'e', t: (e.time ? e.time + ' ' : '') + e.title + (e.owner && e.owner !== 'both' ? ' (' + nm(e.owner) + ')' : ''), id: e.id }));
   CD.anniversaries(annOpt(), date, 0).forEach(a => items.push({ k: a.kind === 'b' ? 'b' : 'a', t: a.title }));
+  careList().filter(c => c.next === date).forEach(c => items.push({ k: 'e', t: (c.time ? c.time + ' ' : '') + careTitle(c) }));
   return items;
 }
 function renderCal() {
@@ -964,7 +969,7 @@ const REC = { cafe: ['카페', 'nwr["amenity"="cafe"]["name"]', '카페'], food:
 const KIND = { cafe: '카페', restaurant: '음식점', fast_food: '패스트푸드', bar: '바', pub: '펍', ice_cream: '아이스크림', bakery: '베이커리', pastry: '디저트', confectionery: '디저트', cinema: '영화관', theatre: '공연장', arts_centre: '문화공간', attraction: '명소', museum: '박물관', gallery: '갤러리', viewpoint: '전망', theme_park: '놀이공원', zoo: '동물원', aquarium: '아쿠아리움', park: '공원', garden: '정원',
   korean: '한식', japanese: '일식', chinese: '중식', italian: '양식', pizza: '피자', burger: '버거', chicken: '치킨', coffee_shop: '카페', sushi: '초밥', ramen: '라멘', noodle: '면', barbecue: '고기', bbq: '고기', steak_house: '스테이크', thai: '태국', vietnamese: '베트남', indian: '인도', mexican: '멕시칸', western: '양식', seafood: '해산물', dessert: '디저트', cake: '케이크', donut: '도넛' };
 async function recSheet() {
-  const chips = '<div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:6px">' + Object.entries(REC).map(([k, v]) => '<button class="chip' + (k === recCat ? ' on' : ' gray') + '" data-act="recCat" data-k="' + k + '">' + v[0] + '</button>').join('') + '</div>';
+  const chips = '<div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:6px">' + Object.entries(REC).map(([k, v]) => '<button class="chip' + (k === recCat ? ' on' : ' gray') + '" data-act="recCat" data-k="' + k + '">' + v[0] + '</button>').join('') + '<button class="chip' + (petOnly ? ' on' : ' gray') + '" data-act="petOnly" data-r="rec">🐾 애견동반만</button></div>';
   openSheet('<h2>근처 추천<button class="btn sm line" data-act="close">닫기</button></h2>' + chips + '<p class="tiny">어디 근처?</p>' + baseChips(recBase, 'recBase') + '<div id="recWx" class="tiny"></div><div id="recList"><p class="muted">찾는 중…</p></div>');
   const box = () => document.getElementById('recList');
   let c; try { c = await resolveBase(recBase); } catch (e) { if (box()) box().innerHTML = locHelpHtml(e, 'recBase'); return; }
@@ -974,7 +979,8 @@ async function recSheet() {
       (wet ? '비 소식이 있어요. 카페·전시처럼 실내 위주가 좋아요.' : cold ? '추워요. 따뜻한 실내 + 짧은 산책 추천!' : hot ? '더워요. 실내 위주로, 산책은 해 진 뒤에!' : '걷기 좋은 날씨예요. 산책·공원도 좋아요.') + '</div>'; }).catch(() => {});
   const R = REC[recCat], rad = recCat === 'play' || recCat === 'park' ? 2500 : 900;
   if (await kakaoOK()) {
-    try { const K = { cafe: [{ cat: 'CE7' }], food: [{ cat: 'FD6' }], dessert: [{ kw: '디저트' }], bar: [{ kw: '술집' }], play: [{ cat: 'AT4' }, { cat: 'CT1' }], park: [{ kw: '공원' }] }[recCat];
+    try { const K = petOnly ? [{ kw: '애견동반 ' + { cafe: '카페', food: '식당', dessert: '카페', bar: '술집', play: '가볼만한곳', park: '공원' }[recCat], cat: { cafe: 'CE7', food: 'FD6', dessert: 'CE7', bar: 'FD6' }[recCat] }]
+        : { cafe: [{ cat: 'CE7' }], food: [{ cat: 'FD6' }], dessert: [{ kw: '디저트' }], bar: [{ kw: '술집' }], play: [{ cat: 'AT4' }, { cat: 'CT1' }], park: [{ kw: '공원' }] }[recCat];
       const kr = recCat === 'play' || recCat === 'park' ? 3000 : 1200; let all = [];
       for (const q of K) for (const pg of [1, 2]) { const res = await kSearch(Object.assign({ c, radius: kr, sort: 'acc', page: pg }, q)); all = all.concat(res.list); if (!res.more) break; }
       const seen = {}; all = all.filter(p => !seen[p.id] && (seen[p.id] = 1));
@@ -982,7 +988,7 @@ async function recSheet() {
       const pick = all.slice(0, 8).sort((a, b) => (a.dist || 0) - (b.dist || 0)); kCache = [];
       if (!box()) return;
       box().innerHTML = '<p class="tiny">기준: ' + esc(c.name) + ' · ' + all.length + '곳 중 ' + pick.length + '곳 골랐어요 (카카오)</p>' + (pick.length ? pick.map(p => kCard(p, c, true)).join('') : '<p class="muted">근처에 없어요. 다른 위치나 종류를 골라 보세요.</p>') +
-        '<button class="btn wide line" style="margin-top:6px" data-act="recCat" data-k="' + recCat + '">다른 곳 추천받기</button><p class="tiny" style="margin-top:8px">카카오 장소 검색 결과예요. 영업 여부·가격은 "상세·리뷰"에서 확인해 주세요.</p>';
+        '<button class="btn wide line" style="margin-top:6px" data-act="recCat" data-k="' + recCat + '">다른 곳 추천받기</button>' + (petOnly ? '<div class="warn info" style="margin-top:8px">🐾 "애견동반"으로 검색한 결과예요. 실제 동반 가능 여부·크기 제한은 가기 전에 꼭 확인해 주세요.</div>' : '') + '<p class="tiny" style="margin-top:8px">카카오 장소 검색 결과예요. 영업 여부·가격은 "상세·리뷰"에서 확인해 주세요.</p>';
       return; } catch (e) { /* 아래 무료 지도로 */ }
   }
   const q = '[out:json][timeout:20];(' + R[1].split(';').map(x => x + '(around:' + rad + ',' + c.lat + ',' + c.lng + ');').join('') + ');out center tags 80;';
@@ -1052,7 +1058,7 @@ async function mapSheet(focus) {
 
 // ---------- 여행지 추천 (카카오) ----------
 const TRIP = [['AT4', '볼거리'], ['FD6', '맛집'], ['CE7', '카페'], ['CT1', '문화·전시'], ['AD5', '숙소'], ['PK6', '주차장']];
-let trip = { q: '', c: null, cands: [], cat: 'AT4', rad: 5000, page: 1, list: [], more: false };
+let trip = { q: '', c: null, cands: [], cat: 'AT4', rad: 5000, page: 1, list: [], more: false }, petOnly = false;
 try { const t0 = JSON.parse(localStorage.getItem('clouddate.trip') || 'null'); if (t0 && t0.c) Object.assign(trip, { q: t0.q, c: t0.c }); } catch (e) { }
 function tripSheet() {
   const tabs = TRIP.map(([k, n]) => '<button class="chip' + (k === trip.cat ? ' on' : ' gray') + '" data-act="tripCat" data-k="' + k + '">' + n + '</button>').join('');
@@ -1061,7 +1067,7 @@ function tripSheet() {
     '<p class="tiny">가는 곳을 적으면 근처 볼거리·맛집·카페·숙소를 찾아 줘요. 예: 포항, 강릉 안목해변, 경주 황리단길</p>' +
     '<div class="row" style="gap:6px;margin:8px 0"><input class="in" id="tr-q" style="flex:1" placeholder="여행지 입력" value="' + esc(trip.q) + '"><button class="btn" data-act="tripGo">찾기</button></div>' +
     (trip.c ? '<p class="tiny">기준: <b>' + esc(trip.c.name) + '</b> ' + esc(trip.c.addr || '') + (trip.cands.length > 1 ? ' · <a href="#" data-act="tripPick">다른 곳?</a>' : '') + '</p><div id="trWx" class="tiny" style="margin:6px 0"></div>' +
-      '<div class="row" style="gap:6px;flex-wrap:wrap;margin:8px 0 4px">' + tabs + '</div><div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:6px"><span class="tiny">반경</span>' + rads + '</div><div id="trList"><p class="muted">찾는 중…</p></div>' : ''));
+      '<div class="row" style="gap:6px;flex-wrap:wrap;margin:8px 0 4px">' + tabs + '</div><div class="row" style="gap:6px;margin-bottom:6px"><button class="chip' + (petOnly ? ' on' : ' gray') + '" data-act="petOnly" data-r="trip">🐾 애견동반만</button></div><div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:6px"><span class="tiny">반경</span>' + rads + '</div><div id="trList"><p class="muted">찾는 중…</p></div>' : ''));
   const q = document.getElementById('tr-q'); q.addEventListener('keydown', ev => { if (ev.key === 'Enter') A.tripGo(); });
   if (!trip.c) { setTimeout(() => q.focus(), 100); return; }
   getWeather(trip.c).then(w => { const el = document.getElementById('trWx'); if (!el) return; const D = w.daily || {};
@@ -1073,16 +1079,98 @@ async function tripLoad(reset) {
   if (!(await kakaoOK())) { if (box()) box().innerHTML = '<div class="warn">카카오 장소 검색을 불러오지 못했어요. 인터넷 연결을 확인해 주세요.</div><div class="links"><a href="' + esc(naverSearch(trip.q + ' ' + (TRIP.find(x => x[0] === trip.cat) || [])[1])) + '" target="_blank" rel="noopener">네이버 지도에서 검색</a></div>'; return; }
   if (reset) { trip.page = 1; trip.list = []; kCache = []; }
   try {
-    const word = { AT4: '가볼만한곳', FD6: '맛집', CE7: '카페', CT1: '전시', AD5: '숙소', PK6: '주차장' }[trip.cat];
+    const word = (petOnly && trip.cat !== 'PK6' ? '애견동반 ' : '') + { AT4: '가볼만한곳', FD6: '맛집', CE7: '카페', CT1: '전시', AD5: (petOnly ? '펜션' : '숙소'), PK6: '주차장' }[trip.cat];
     const area = trip.c.addr === '지역 중심' ? trip.c.name.split(' ').slice(-1)[0] : trip.q;
-    const res = trip.cat === 'PK6' ? await kSearch({ cat: 'PK6', c: trip.c, radius: trip.rad, sort: 'dist', page: trip.page })
-      : await kSearch({ kw: area + ' ' + word, cat: trip.cat, c: trip.c, radius: trip.rad, sort: 'acc', page: trip.page });
+    const petSpots = async () => { const seen = {}, out = []; // 애견동반 볼거리: 놀이터·펫파크 + 동반 가능 장소(카페·식당·숙소 제외)
+      for (const [kw, f] of [[' 애견놀이터'], [' 펫파크'], [' 애견동반', 1]]) { const r0 = await kSearch({ kw: area + kw, c: trip.c, radius: trip.rad, sort: 'acc' }).catch(() => ({ list: [] }));
+        r0.list.forEach(x => { if (seen[x.id] || (f && /CE7|FD6|AD5|PK6/.test(x.group))) return; seen[x.id] = 1; out.push(x); }); }
+      return { list: out, more: false, total: out.length }; };
+    const res = petOnly && trip.cat === 'AT4' ? (trip.page > 1 ? { list: [], more: false } : await petSpots()) : trip.cat === 'PK6' ? await kSearch({ cat: 'PK6', c: trip.c, radius: trip.rad, sort: 'dist', page: trip.page })
+      : await kSearch({ kw: area + ' ' + word, cat: petOnly && trip.cat === 'AT4' ? null : trip.cat, c: trip.c, radius: trip.rad, sort: 'acc', page: trip.page });
     trip.list = trip.list.concat(res.list); trip.more = res.more; if (!box()) return;
     box().innerHTML = '<p class="tiny">' + (res.total || trip.list.length) + '곳 중 ' + trip.list.length + '곳 · ' + (trip.cat === 'PK6' ? '가까운 순' : '카카오 검색 인기 순') + '</p>' +
       (trip.list.length ? trip.list.map(p => kCard(p, trip.c, true)).join('') : '<p class="muted">반경 안에 없어요. 반경을 넓혀 보세요.</p>') +
       (trip.more && trip.page < 3 ? '<button class="btn wide line" style="margin-top:6px" data-act="tripMore">더 보기</button>' : '') +
-      '<p class="tiny" style="margin-top:8px">카카오 장소 검색 결과예요. 순서는 카카오 검색 순서라 실제 평점 순위와는 달라요. 영업 여부·가격·리뷰는 "상세·리뷰"에서 확인해 주세요.</p>';
+      (petOnly && trip.cat !== 'PK6' ? '<div class="warn info" style="margin-top:8px">🐾 "애견동반"으로 검색한 결과예요. 실제로 들어갈 수 있는지, 몇 kg까지·몇 마리까지 되는지는 가기 전에 꼭 전화나 "상세·리뷰"로 확인해 주세요.</div>' : '') + '<p class="tiny" style="margin-top:8px">카카오 장소 검색 결과예요. 순서는 카카오 검색 순서라 실제 평점 순위와는 달라요. 영업 여부·가격·리뷰는 "상세·리뷰"에서 확인해 주세요.</p>';
   } catch (e) { if (box()) box().innerHTML = '<div class="warn">검색하지 못했어요 (' + esc(e.message) + ').</div>'; }
+}
+
+
+// ---------- 우리 아이들 (반려동물) : S.house 안에 저장 (서버 couples.house) ----------
+const PETDEF = () => (window.CloudWorld ? CloudWorld.World.prototype.PETS : []);
+const hexOf = n => '#' + ('000000' + Number(n).toString(16)).slice(-6);
+function petList() { const o = (S.house && S.house.pets) || {}; return PETDEF().map(d => Object.assign({}, d, o[d.key] || {})); }
+const petName = k => (petList().find(p => p.key === k) || {}).name || k;
+const josa = (w, a, b) => { const c = w.charCodeAt(w.length - 1); return w + ((c - 0xac00) % 28 ? a : b); };
+function applyPets() { petSig = JSON.stringify((S.house && S.house.pets) || {}); [homeWorld, mainWorld].forEach(w => w && w.setPets && w.setPets(S.house.pets || {})); }
+function petCard() {
+  const P = petList(), t = today(), wk = walkInfo();
+  const bd = p => { if (!p.birthday) return ''; const a = CD.anniversaries({ birthdays: [{ name: p.name, date: p.birthday }] }, t, 366)[0]; return a ? ' · 생일 ' + CD.dLabel(a.dday) : ''; };
+  const W = wk.todayRec;
+  return '<div class="card"><h2>우리 아이들<button class="more" data-act="petAll">꾸미기</button></h2>' +
+    '<div class="row" style="gap:8px;flex-wrap:wrap">' + P.map(p => '<button class="chip' + (p.hidden ? ' gray' : '') + '" style="padding:8px 12px" data-act="petEdit" data-k="' + p.key + '"><i style="display:inline-block;width:12px;height:12px;border-radius:50%;background:' + hexOf(p.color) + ';border:1px solid #0002;margin-right:6px;vertical-align:-1px"></i>' + esc(p.name) + '<span class="tiny">' + bd(p) + (p.hidden ? ' · 숨김' : '') + '</span></button>').join('') + '</div>' +
+    '<h3 style="margin:16px 0 6px;font-size:15px">오늘 산책</h3>' +
+    (W ? '<p><b>🐾 산책 완료!</b> ' + ['him', 'her'].filter(w => W.by && W.by[w]).map(nm).map(esc).join(', ') + (W.pets && W.pets.length ? ' · ' + W.pets.map(petName).map(esc).join(', ') : '') + (W.min ? ' · ' + W.min + '분' : '') + '</p>' : '<p class="muted">오늘은 아직 산책 전이에요.</p>') +
+    '<div class="row" style="gap:4px;margin:8px 0">' + wk.days.map(d => '<div style="flex:1;text-align:center"><div style="width:26px;height:26px;margin:0 auto;border-radius:50%;display:grid;place-items:center;font-size:13px;background:' + (d.done ? '#FFE3EA' : '#F2E6EB55') + '">' + (d.done ? '🐾' : '') + '</div><span class="tiny">' + d.w + '</span></div>').join('') + '</div>' +
+    (wk.streak > 1 ? '<p class="tiny">' + wk.streak + '일 연속 산책 중!</p>' : '') +
+    '<button class="btn wide ' + (W && W.by && W.by[S.me] ? 'line' : 'pink') + '" style="margin-top:8px" data-act="walkSheet">' + (W && W.by && W.by[S.me] ? '산책 기록 고치기' : '산책 다녀왔어요') + '</button></div>';
+}
+function walkInfo() {
+  const L = (S.house && S.house.walks) || {}, t = today(), WD = '일월화수목금토';
+  const days = []; for (let i = 6; i >= 0; i--) { const d = CD.addDays(t, -i); days.push({ d, w: i ? WD[new Date(d + 'T00:00:00Z').getUTCDay()] : '오늘', done: !!L[d] }); }
+  let streak = 0; for (let i = L[t] ? 0 : 1; i < 400; i++) { if (L[CD.addDays(t, -i)]) streak++; else break; }
+  return { days, streak, todayRec: L[t] };
+}
+let walkSel = null, walkMin = 30;
+function walkSheet() {
+  const t = today(), W = (S.house.walks || {})[t] || {}, P = petList().filter(p => !p.hidden);
+  if (!walkSel) walkSel = W.pets ? W.pets.slice() : P.filter(p => p.kind !== 'cat').map(p => p.key);
+  if (W.min) walkMin = W.min;
+  openSheet('<h2>오늘 산책<button class="btn sm line" data-act="close">닫기</button></h2><p class="tiny">같이 나간 아이들</p><div class="row" style="gap:6px;flex-wrap:wrap;margin:6px 0 12px">' +
+    P.map(p => '<button class="chip' + (walkSel.includes(p.key) ? ' on' : ' gray') + '" data-act="walkPet" data-k="' + p.key + '">' + esc(p.name) + '</button>').join('') + '</div><p class="tiny">얼마나 걸었어요?</p><div class="row" style="gap:6px;flex-wrap:wrap;margin:6px 0 12px">' +
+    [10, 20, 30, 45, 60, 90].map(m => '<button class="chip' + (m === walkMin ? ' on' : ' gray') + '" data-act="walkMin" data-k="' + m + '">' + m + '분</button>').join('') + '</div>' +
+    '<button class="btn wide pink" data-act="walkSave">저장</button>' + (W.by && W.by[S.me] ? '<button class="btn wide ghost" style="margin-top:8px" data-act="walkDel">오늘 기록 지우기</button>' : ''));
+}
+function petEditor(k) {
+  const p = petList().find(x => x.key === k), W = CloudWorld.World.prototype;
+  const sw = (list, cur, act) => '<div class="row" style="gap:8px;flex-wrap:wrap;margin:6px 0 12px">' + list.map(([n, c]) => '<button data-act="' + act + '" data-k="' + c + '" title="' + n + '" aria-label="' + n + '" style="width:38px;height:38px;border-radius:50%;background:' + hexOf(c) + ';border:' + (c === cur ? '3px solid #D9577F' : '1px solid #0002') + '"></button>').join('') + '</div>';
+  openSheet('<h2>' + esc(p.name) + ' 꾸미기<button class="btn sm line" data-act="close">닫기</button></h2>' +
+    inp('pe-name', '이름', p.name, { max: 10 }) + inp('pe-bday', '생일', p.birthday || '', { type: 'date', hint: '우리집·캘린더에 생일이 떠요' }) +
+    '<p class="tiny">털색</p>' + sw(W.PET_COLORS, p.color, 'petColor') +
+    '<p class="tiny">소품</p><div class="row" style="gap:6px;flex-wrap:wrap;margin:6px 0 12px">' + W.ACCS.map(([a, n]) => '<button class="chip' + (a === p.acc ? ' on' : ' gray') + '" data-act="petAcc" data-k="' + a + '">' + n + '</button>').join('') + '</div>' +
+    (p.acc !== 'none' ? '<p class="tiny">소품 색</p>' + sw(W.ACC_COLORS, p.accColor, 'petAccColor') : '') +
+    '<label class="list-row"><span class="grow">화면에서 숨기기</span><input type="checkbox" id="pe-hidden" style="width:24px;height:24px"' + (p.hidden ? ' checked' : '') + '></label>' +
+    '<button class="btn wide pink" data-act="petSave" data-k="' + k + '">저장</button>' + (S.house.pets && S.house.pets[k] ? '<button class="btn wide ghost" style="margin-top:8px" data-act="petReset" data-k="' + k + '">처음 모습으로</button>' : ''));
+  petDraft = { key: k, color: p.color, acc: p.acc, accColor: p.accColor };
+}
+let petDraft = null;
+function petPreview() { const o = Object.assign({}, S.house.pets || {}); o[petDraft.key] = Object.assign({}, o[petDraft.key] || {}, { color: petDraft.color, acc: petDraft.acc, accColor: petDraft.accColor }); [homeWorld, mainWorld].forEach(w => w && w.setPets(o)); }
+
+// 챙길 일 (미용·병원·접종 등). 반복 주기가 있으면 "했어요" 누를 때 다음 날짜로
+const CARE = [['미용', 42], ['병원', 0], ['예방접종', 365], ['심장사상충약', 30], ['구충제', 90], ['목욕', 14], ['사료 주문', 30], ['간식·용품 주문', 0], ['기타', 0]];
+const EVERY = [[0, '반복 안 함'], [7, '매주'], [14, '2주마다'], [28, '4주마다'], [42, '6주마다'], [56, '8주마다'], [30, '한 달마다'], [90, '3개월마다'], [180, '6개월마다'], [365, '1년마다']];
+const careList = () => ((S.house && S.house.care) || []).slice().sort((a, b) => a.next.localeCompare(b.next));
+const careTitle = c => '🐾 ' + (c.pets || []).map(petName).join('·') + ' ' + c.kind;
+function careCard() {
+  const L = careList(), t = today(), log = ((S.house && S.house.careLog) || []).slice(-3).reverse();
+  return '<div class="card"><h2>아이들 챙길 일<button class="more" data-act="careAdd">추가</button></h2>' +
+    (L.length ? L.map(c => { const dd = CD.diffDays(t, c.next);
+      return '<div class="dd"><span class="badge' + (dd <= 0 ? ' today' : '') + '">' + (dd < 0 ? '지남' : CD.dLabel(dd)) + '</span><div class="grow"><b>' + esc(careTitle(c)) + '</b><div class="tiny">' + CD.korDate(c.next, true) + (c.time ? ' ' + c.time : '') + (c.every ? ' · ' + (EVERY.find(e => e[0] === c.every) || [0, c.every + '일마다'])[1] : '') + (c.memo ? ' · ' + esc(c.memo) : '') + '</div></div>' +
+        '<button class="btn sm ' + (dd <= 1 ? 'pink' : 'line') + '" data-act="careDone" data-id="' + c.id + '">했어요</button><button class="btn sm line" data-act="careEdit" data-id="' + c.id + '" aria-label="고치기">✎</button></div>'; }).join('')
+      : '<p class="muted">미용, 병원, 예방접종, 심장사상충약, 사료 주문 같은 걸 넣어 두면 캘린더와 이번 주 일정에 같이 떠요.</p>') +
+    (log.length ? '<p class="tiny" style="margin-top:10px">최근: ' + log.map(x => CD.shortDate(x.d) + ' ' + esc(x.pets.map(petName).join('·') + ' ' + x.kind)).join(' / ') + '</p>' : '') + '</div>';
+}
+let careDraftPets = null;
+function careEditor(id) {
+  const c = id ? (S.house.care || []).find(x => x.id === id) : null, P = petList();
+  careDraftPets = c ? c.pets.slice() : [];
+  openSheet('<h2>' + (c ? '챙길 일 고치기' : '챙길 일 추가') + '<button class="btn sm line" data-act="close">닫기</button></h2>' +
+    sel('ca-kind', '무엇을', c ? c.kind : '미용', CARE.map(k => [k[0], k[0]])) +
+    '<p class="tiny">누구</p><div class="row" style="gap:6px;flex-wrap:wrap;margin:6px 0 12px" id="caPets">' + P.map(p => '<button class="chip' + (careDraftPets.includes(p.key) ? ' on' : ' gray') + '" data-act="carePet" data-k="' + p.key + '">' + esc(p.name) + '</button>').join('') + '</div>' +
+    '<div class="grid2">' + inp('ca-date', '날짜', c ? c.next : today(), { type: 'date' }) + inp('ca-time', '시간', c ? c.time || '' : '', { type: 'time' }) + '</div>' +
+    sel('ca-every', '반복', c ? c.every : 42, EVERY) + inp('ca-memo', '메모', c ? c.memo || '' : '', { ph: '예: OO동물병원, 3차 접종', max: 60 }) +
+    '<button class="btn wide pink" data-act="careSave"' + (c ? ' data-id="' + c.id + '"' : '') + '>저장</button>' + (c ? '<button class="btn wide ghost" style="margin-top:8px" data-act="careDel" data-id="' + c.id + '">삭제</button>' : ''));
+  const ks = document.getElementById('ca-kind'); if (ks && !c) ks.addEventListener('change', () => { const d = CARE.find(k => k[0] === ks.value); if (d) document.getElementById('ca-every').value = d[1]; });
 }
 
 // 반려동물 눌렀을 때
@@ -1108,6 +1196,37 @@ const A = {
     else if (q === 'addPlace') { const n = upcomingDates()[0]; if (n) { route.dateId = n.id; route.sub = 'route'; go('date'); placeEditor(n.id); } else { toast('먼저 데이트를 만들어 주세요.'); dateEditor(); } }
     else if (q === 'parking') parkingSheet();
     else if (q === 'map') mapSheet(); },
+  petAll: () => petEditor(petList()[0].key),
+  petEdit: b => petEditor(b.dataset.k),
+  petColor: b => { petDraft.color = +b.dataset.k; petPreview(); document.querySelectorAll('[data-act=petColor]').forEach(x => x.style.border = x === b ? '3px solid #D9577F' : '1px solid #0002'); },
+  petAccColor: b => { petDraft.accColor = +b.dataset.k; petPreview(); document.querySelectorAll('[data-act=petAccColor]').forEach(x => x.style.border = x === b ? '3px solid #D9577F' : '1px solid #0002'); },
+  petAcc: b => { petDraft.acc = b.dataset.k; petPreview(); const k = petDraft.key, keep = { name: val('pe-name'), birthday: val('pe-bday') }; const d = Object.assign({}, petDraft); petEditor(k); Object.assign(petDraft, d);
+    document.getElementById('pe-name').value = keep.name; document.getElementById('pe-bday').value = keep.birthday; },
+  petSave: b => { const k = b.dataset.k, n = val('pe-name'); if (!n) return toast('이름을 입력해 주세요.');
+    S.house.pets = Object.assign({}, S.house.pets || {}); S.house.pets[k] = { name: n, birthday: val('pe-bday') || '', color: petDraft.color, acc: petDraft.acc, accColor: petDraft.accColor, hidden: !!val('pe-hidden') };
+    petDraft = null; save('반려동물 꾸미기: ' + n); applyPets(); closeSheet(); render(); toast('🐾 ' + josa(n, '이가', '가') + ' 새 모습이 됐어요'); },
+  petReset: b => { S.house.pets = Object.assign({}, S.house.pets || {}); delete S.house.pets[b.dataset.k]; petDraft = null; save('반려동물 처음 모습'); applyPets(); closeSheet(); render(); },
+  walkSheet: () => { walkSel = null; walkSheet(); },
+  walkPet: b => { const k = b.dataset.k; walkSel = walkSel.includes(k) ? walkSel.filter(x => x !== k) : walkSel.concat(k); b.className = 'chip' + (walkSel.includes(k) ? ' on' : ' gray'); },
+  walkMin: b => { walkMin = +b.dataset.k; document.querySelectorAll('[data-act=walkMin]').forEach(x => x.className = 'chip' + (x === b ? ' on' : ' gray')); },
+  walkSave: () => { const t = today(), L = S.house.walks = Object.assign({}, S.house.walks || {}), W = L[t] = Object.assign({ by: {} }, L[t] || {});
+    W.by = Object.assign({}, W.by, { [S.me]: Date.now() }); W.pets = walkSel.slice(); W.min = walkMin;
+    Object.keys(L).filter(d => d < CD.addDays(t, -120)).forEach(d => delete L[d]);
+    save('산책 기록'); closeSheet(); render(); if (homeWorld) homeWorld.play('walk'); toast('🐾 산책 기록했어요! ' + (W.pets.length ? W.pets.map(petName).join(', ') + ' 수고했어' : '')); },
+  walkDel: () => { const t = today(), L = S.house.walks = Object.assign({}, S.house.walks || {}); if (L[t]) { delete L[t].by[S.me]; if (!Object.keys(L[t].by).length) delete L[t]; } save('산책 기록 삭제'); closeSheet(); render(); },
+  careAdd: () => careEditor(null),
+  careEdit: b => careEditor(b.dataset.id),
+  carePet: b => { const k = b.dataset.k; careDraftPets = careDraftPets.includes(k) ? careDraftPets.filter(x => x !== k) : careDraftPets.concat(k); b.className = 'chip' + (careDraftPets.includes(k) ? ' on' : ' gray'); },
+  careSave: b => { const d = val('ca-date'); if (!careDraftPets.length) return toast('누구 일인지 골라 주세요.'); if (!CD.parse(d)) return toast('날짜를 입력해 주세요.');
+    S.house.care = (S.house.care || []).slice(); const o = { id: b.dataset.id || uid(), kind: val('ca-kind'), pets: careDraftPets.slice(), next: d, time: val('ca-time'), every: +val('ca-every') || 0, memo: val('ca-memo') };
+    const i = S.house.care.findIndex(x => x.id === o.id); if (i >= 0) S.house.care[i] = o; else S.house.care.push(o);
+    save('챙길 일: ' + careTitle(o)); closeSheet(); render(); },
+  careDel: b => { S.house.care = (S.house.care || []).filter(x => x.id !== b.dataset.id); save('챙길 일 삭제'); closeSheet(); render(); },
+  careDone: b => { const t = today(), c = (S.house.care || []).find(x => x.id === b.dataset.id); if (!c) return;
+    S.house.careLog = ((S.house.careLog || []).concat({ d: t, kind: c.kind, pets: c.pets })).slice(-40);
+    if (c.every) { c.next = CD.addDays(c.next > t ? c.next : t, c.every); toast('다음 ' + c.kind + ': ' + CD.korDate(c.next, true)); }
+    else { S.house.care = S.house.care.filter(x => x !== c); toast(c.kind + ' 완료!'); }
+    S.house.care = S.house.care.slice(); save('챙김 완료: ' + careTitle(c)); render(); },
   trip: () => tripSheet(),
   tripGo: async () => { const q = val('tr-q'); if (!q) return toast('여행지를 입력해 주세요.');
     if (!(await kakaoOK())) return toast('카카오 검색을 불러오지 못했어요.');
@@ -1123,6 +1242,7 @@ const A = {
   tripPick: () => openSheet('<h2>어디 기준으로 찾을까요?<button class="btn sm line" data-act="trip">뒤로</button></h2>' + trip.cands.map((x, i) => '<button class="card" style="width:100%;text-align:left;padding:12px;margin:6px 0" data-act="tripSet" data-i="' + i + '"><b>' + esc(x.name) + '</b><p class="tiny">' + esc(x.addr || '') + '</p></button>').join('')),
   tripSet: b => { const x = trip.cands[+b.dataset.i]; trip.c = { name: x.name, addr: x.addr, lat: x.lat, lng: x.lng }; trip.rad = x.region ? trip.rad : 3000; try { localStorage.setItem('clouddate.trip', JSON.stringify({ q: trip.q, c: trip.c })); } catch (e) { } tripSheet(); },
   tripCat: b => { trip.cat = b.dataset.k; tripSheet(); },
+  petOnly: b => { petOnly = !petOnly; if (b.dataset.r === 'trip') tripSheet(); else recSheet(); },
   tripRad: b => { trip.rad = +b.dataset.k; tripSheet(); },
   tripMore: b => { b.disabled = true; b.textContent = '불러오는 중…'; trip.page++; tripLoad(false); },
   kAdd: b => { const p = kCache[+b.dataset.i], d = upcomingDates()[0]; if (!p || !d) return;
@@ -1254,6 +1374,7 @@ const A = {
   ics: async () => { const t = today(), ev = [];
     S.dates.forEach(d => d.date && ev.push({ id: d.id, date: d.date, time: d.startTime, title: '데이트: ' + d.title, note: (d.places || []).map((p, i) => (i + 1) + '. ' + p.name).join('\n') }));
     S.events.forEach(e => ev.push({ id: e.id, date: e.date, time: e.time, title: e.title }));
+    careList().forEach(c => ev.push({ id: 'care' + c.id + c.next, date: c.next, time: c.time, title: careTitle(c) }));
     CD.anniversaries(annOpt(), t, 730).forEach((a, i) => ev.push({ id: 'ann' + i + a.date, date: a.date, title: a.title }));
     const txt = CD.ics(ev);
     try { await navigator.clipboard.writeText(txt); toast('ICS ' + ev.length + '건을 복사했어요'); } catch (e) { openSheet('<h2>ICS<button class="btn sm line" data-act="close">닫기</button></h2><textarea class="in" style="min-height:240px" readonly>' + esc(txt) + '</textarea>'); } },

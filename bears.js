@@ -58,6 +58,7 @@
     [this.him, this.her].forEach(b => { b.root.position.copy(b.home); if (opts.house) b.root.scale.setScalar(0.78); scene.add(b.root); });
     this.him.root.rotation.y = 0.18; this.her.root.rotation.y = -0.18;
 
+    this.makePets(opts.house ? { x: bx + 0.1, z: bz + 0.62, sc: 0.72 } : { x: 0, z: 0.95, sc: 1 });
     this.fx = new THREE.Group(); scene.add(this.fx);
     this.clouds = new THREE.Group(); scene.add(this.clouds);
     for (let i = 0; i < (this.low ? 2 : 4); i++) this.clouds.add(this.makeCloud(-4 + i * 2.6, 4 + (i % 2) * 0.7, -5 - (i % 3)));
@@ -352,15 +353,6 @@
     this.makeBalloon(2.1, 2.55, -2.2, 0.55);
     this.season = new THREE.Group(); this.scene.add(this.season);
     this.parts = new THREE.Group(); this.scene.add(this.parts);
-    // 강아지 (작은 반려동물)
-    const dog = this.pet = new THREE.Group(); dog.position.set(-2.9, 0.06, 0.4); dog.rotation.y = 0.9;
-    const w = this.mat(0xfff8ee, 0.95);
-    this.mesh(new THREE.SphereGeometry(0.2, 16, 12), w, dog, [0, 0.2, 0], [1.3, 0.9, 1]);
-    this.mesh(new THREE.SphereGeometry(0.15, 16, 12), w, dog, [0.25, 0.36, 0]);
-    [-1, 1].forEach(s => this.mesh(new THREE.SphereGeometry(0.06, 10, 8), this.mat(0xf3d9c4, 0.9), dog, [0.24, 0.48, 0.1 * s], [0.8, 1.4, 0.8]));
-    this.mesh(new THREE.SphereGeometry(0.025, 8, 6), this.mat(C.eye, 0.3), dog, [0.39, 0.38, 0]);
-    this.mesh(new THREE.SphereGeometry(0.05, 8, 6), w, dog, [-0.28, 0.3, 0]);
-    this.scene.add(dog);
   };
   P.makeCar = function () { // 검은색 SUV (2013 싼타페 DM 느낌의 단순화 모델)
     const THREE = this.THREE, g = new THREE.Group();
@@ -429,7 +421,7 @@
     } else this.butterflies = null;
     if (key === 'summer') {
       // 해바라기, 파라솔, 수박, 작은 수영장
-      (H ? [[-2.6, 2.4], [-2.2, 2.75], [-2.9, 2.0]] : [[-1.75, 0.7], [-1.45, 1.05], [-2.05, 1.15]]).forEach(p => { this.mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.7, 6), this.mat(0x7cc9a0, 0.8), G, [p[0], 0.4, p[1]]);
+      (H ? [[-2.6, 2.4], [-2.2, 2.75], [-2.9, 2.0]] : [[-1.95, 0.45], [-1.8, 0.9], [-2.25, 0.85]]).forEach(p => { this.mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.7, 6), this.mat(0x7cc9a0, 0.8), G, [p[0], 0.4, p[1]]);
         const f = this.mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.03, 16), this.mat(0xffd54f, 0.6), G, [p[0], 0.8, p[1]]); f.rotation.x = 1.2;
         this.mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.04, 12), this.mat(0x9b6b4a, 0.7), G, [p[0], 0.8, p[1] + 0.02]).rotation.x = 1.2; });
       if (H) { const pool = this.mesh(new THREE.CylinderGeometry(0.7, 0.75, 0.16, 32), this.mat(0xffffff, 0.7), G, [-3.1, 0.12, -1.6], [1, 1, 0.75]);
@@ -448,7 +440,7 @@
     }
     if (key === 'autumn') {
       // 호박, 낙엽 더미, 허수아비 대신 단풍 화분
-      (H ? [[-2.3, 2.3, 0.2], [-2.7, 1.9, 0.15], [1.9, -0.2, 0.18]] : [[-1.7, 0.9, 0.2], [-2.0, 1.3, 0.14], [1.75, 0.95, 0.18]]).forEach(p => { const g = new THREE.Group(); g.position.set(p[0], 0.06 + p[2] * 0.7, p[1]);
+      (H ? [[-2.3, 2.3, 0.2], [-2.7, 1.9, 0.15], [1.9, -0.2, 0.18]] : [[-2.0, 0.6, 0.2], [-2.25, 1.0, 0.14], [2.05, 0.7, 0.18]]).forEach(p => { const g = new THREE.Group(); g.position.set(p[0], 0.06 + p[2] * 0.7, p[1]);
         for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; this.mesh(new THREE.SphereGeometry(p[2] * 0.55, 12, 10), this.mat(0xffa04d, 0.7), g, [Math.cos(a) * p[2] * 0.45, 0, Math.sin(a) * p[2] * 0.45], [0.7, 1, 0.7]); }
         this.mesh(new THREE.CylinderGeometry(0.02, 0.03, 0.1, 6), this.mat(0x7a9a5a, 0.8), g, [0, p[2] * 0.75, 0]); G.add(g); });
       (H ? [[-1.9, 0.3], [2.6, -1.4], [-3.3, -1.9]] : [[-1.2, 2.0], [1.3, 1.9], [1.9, -0.3]]).forEach(p => { for (let i = 0; i < 10; i++) {
@@ -457,7 +449,7 @@
     }
     if (key === 'winter') {
       // 눈사람, 지붕 눈, 선물 상자
-      const sm = new THREE.Group(); sm.position.set(L(-2.4, -1.75), 0.06, L(2.3, 0.95)); sm.rotation.y = L(0.6, 0.35); if (!H) sm.scale.setScalar(0.8);
+      const sm = new THREE.Group(); sm.position.set(L(-2.4, -2.05), 0.06, L(2.3, 0.6)); sm.rotation.y = L(0.6, 0.35); if (!H) sm.scale.setScalar(0.8);
       const snow = this.mat(0xffffff, 1);
       this.mesh(new THREE.SphereGeometry(0.34, 20, 16), snow, sm, [0, 0.32, 0]);
       this.mesh(new THREE.SphereGeometry(0.24, 20, 16), snow, sm, [0, 0.8, 0]);
@@ -469,7 +461,7 @@
       if (H) { const roofSnow = new THREE.Group(); roofSnow.position.copy(this.house.position);
       [-1, 1].forEach(s => { const sl = this.mesh(new THREE.BoxGeometry(1.95, 0.08, 2.5), snow, roofSnow, [0.82 * s, 2.33, 0]); sl.rotation.z = -s * Math.atan2(1.1, 1.65); });
       G.add(roofSnow); }
-      (H ? [[1.9, -0.3], [2.2, -0.1]] : [[1.65, 0.85], [1.95, 1.15]]).forEach(p => { const g = this.makeProp('gift'); g.position.set(p[0], 0.06, p[1]); g.scale.setScalar(0.6); G.add(g); });
+      (H ? [[1.9, -0.3], [2.2, -0.1]] : [[1.95, 0.6], [2.2, 0.9]]).forEach(p => { const g = this.makeProp('gift'); g.position.set(p[0], 0.06, p[1]); g.scale.setScalar(0.6); G.add(g); });
       (H ? [[-1.5, 1.0], [1.6, 2.6], [-3.4, 0.6], [3.0, -1.3]] : [[-1.1, 2.1], [1.2, 2.2], [2.2, -0.4]]).forEach(p => this.mesh(new THREE.SphereGeometry(0.28, 14, 10), snow, G, [p[0], 0.02, p[1]], [1.3, 0.35, 1], false)); // 눈 더미
     }
     // 떨어지는 입자: 봄 꽃잎 · 가을 낙엽 · 겨울 눈
@@ -537,12 +529,134 @@
     const r = this.canvas.getBoundingClientRect();
     this.ptr.set((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1);
     this.ray.setFromCamera(this.ptr, this.camera);
-    const hit = this.ray.intersectObjects([this.him.root, this.her.root], true)[0];
+    const hit = this.ray.intersectObjects([this.him.root, this.her.root].concat((this.pets || []).map(p => p.root)), true)[0];
     if (!hit) return;
+    if (hit.object.userData.pet != null) return this.petTap(hit.object.userData.pet);
     const who = hit.object.userData.bear, part = hit.object.userData.part;
     const b = who === 'him' ? this.him : this.her;
     if (part === 'head') this.play('blush', who); else if (part === 'hand') this.play('wave', who); else this.play('jump', who);
     if (this.onTap) this.onTap(who, part);
+  };
+
+
+  // ---------- 반려동물 (곰들 앞) ----------
+  P.PETS = [
+    { key: 'ari', name: '아리', kind: 'cat', color: 0xfdfcf9, x: -1.26, z: -0.02, ry: 0.42 },
+    { key: 'jjokkomi', name: '쪼꼬미', kind: 'poodle', color: 0x5b3a29, x: -0.63, z: 0.12, ry: 0.22, sc: 1.08, acc: 'pearl', tag: '#c8a27a' },
+    { key: 'ddonggeul', name: '똥글', kind: 'poodle', color: 0xd9a066, x: 0, z: 0.2, ry: 0, sc: 0.98, round: true, acc: 'bandana', tag: '#64b5f6' },
+    { key: 'jjokko', name: '쪼꼬', kind: 'poodle', color: 0x8a5a3c, x: 0.63, z: 0.12, ry: -0.22, acc: 'ribbon', tag: '#ff9fc2' },
+    { key: 'kkakka', name: '까까', kind: 'chihuahua', color: 0x2b2627, x: 1.26, z: -0.02, ry: -0.42, sc: 0.95, tag: '#ff6b6b' }
+  ];
+  P.makePets = function (o) {
+    this.pets = this.PETS.map((d, i) => {
+      const pet = this['make_' + d.kind](d); pet.d = d; pet.i = i;
+      pet.home = new this.THREE.Vector3(o.x + d.x * o.sc, 0.06, o.z + d.z * o.sc);
+      pet.root.position.copy(pet.home); pet.root.rotation.y = d.ry; pet.root.scale.setScalar((d.sc || 1) * o.sc);
+      pet.tag = this.makeTag(''); pet.tag.scale.set(0.82, 0.205, 1); pet.tag.position.set(0, pet.top + 0.2, 0); pet.root.add(pet.tag);
+      this.drawTag(pet.tag, d.name, d.tag || '#a99bb0');
+      pet.hop = 0; pet.wagPh = Math.random() * 6;
+      pet.root.traverse(m => { if (m.isMesh || m.isSprite) m.userData.pet = i; });
+      this.scene.add(pet.root); return pet;
+    });
+  };
+  P.petEyes = function (head, x, y, z, r) {
+    const S = (q, w, h) => new this.THREE.SphereGeometry(q, w || 14, h || 10), hi = this.mat(0xffffff, 0.2, { emissive: 0xffffff, emissiveIntensity: 0.6 });
+    return [-1, 1].map(s => { const e = this.mesh(S(r), this.mat(C.eye, 0.2), head, [x * s, y, z], [1, 1.1, 0.75], false);
+      this.mesh(S(r * 0.34, 8, 6), hi, e, [r * 0.3, r * 0.35, r * 0.75], null, false); return e; });
+  };
+  P.make_poodle = function (d) { // 테디컷 푸들: 동글동글 털뭉치
+    const THREE = this.THREE, S = (q, w, h) => new THREE.SphereGeometry(q, w || 18, h || 14);
+    const fur = this.mat(d.color, 1), dark = this.mat(0x2a2024, 0.4);
+    const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
+    const R = d.round ? 1.12 : 1;
+    this.mesh(S(0.22 * R), fur, body, [0, 0.36, -0.02], [1, 0.9, 1.25]);
+    [[0, 0.5, 0.05, 0.12], [0.12, 0.42, -0.15, 0.1], [-0.12, 0.42, -0.15, 0.1], [0.13, 0.4, 0.12, 0.1], [-0.13, 0.4, 0.12, 0.1], [0, 0.4, 0.22, 0.14]].forEach(q => this.mesh(S(q[3] * R, 12, 10), fur, body, [q[0] * R, q[1], q[2]])); // 곱슬 뭉치
+    const legs = [[0.11, 0.15], [-0.11, 0.15], [0.11, -0.17], [-0.11, -0.17]].map(q => { const g = new THREE.Group(); g.position.set(q[0], 0.24, q[1]); body.add(g);
+      this.mesh(S(0.07, 12, 10), fur, g, [0, -0.08, 0], [1, 1.7, 1]); this.mesh(S(0.075, 12, 10), fur, g, [0, -0.17, 0.01]); return g; });
+    const head = new THREE.Group(); head.position.set(0, 0.66, 0.24); body.add(head);
+    this.mesh(S(0.17 * R), fur, head, [0, 0, 0], [1.05, 1, 1]);
+    this.mesh(S(0.13 * R, 14, 12), fur, head, [0, 0.14, -0.02], [1.05, 0.85, 1]); // 머리 위 뭉치
+    this.mesh(S(0.09, 14, 12), fur, head, [0, -0.05, 0.14], [1.05, 0.85, 1.05]); // 주둥이
+    this.mesh(S(0.032, 10, 8), dark, head, [0, -0.02, 0.235]); // 코
+    const mouth = new THREE.Mesh(new THREE.TorusGeometry(0.025, 0.007, 6, 12, Math.PI), dark); mouth.position.set(0, -0.08, 0.215); mouth.rotation.z = Math.PI; head.add(mouth);
+    const eyes = this.petEyes(head, 0.075, 0.035, 0.145, 0.032);
+    const ears = [-1, 1].map(s => { const e = new THREE.Group(); e.position.set(0.155 * s * R, 0.03, -0.01); head.add(e);
+      [[0, 0, 0.075], [0.015, -0.08, 0.07], [0.005, -0.15, 0.065]].forEach(q => this.mesh(S(q[2], 12, 10), fur, e, [q[0] * s, q[1], 0])); return e; });
+    const tail = new THREE.Group(); tail.position.set(0, 0.48, -0.3); body.add(tail);
+    this.mesh(new THREE.CylinderGeometry(0.025, 0.03, 0.12, 8), fur, tail, [0, 0.05, -0.02]).rotation.x = -0.5;
+    this.mesh(S(0.085, 12, 10), fur, tail, [0, 0.12, -0.05]);
+    if (d.acc === 'ribbon') { const bow = new THREE.Group(); bow.position.set(0.04, 0.24, 0.02); bow.rotation.z = -0.3; head.add(bow); const m = this.mat(C.pinkDeep, 0.6);
+      [-1, 1].forEach(s => { const w = this.mesh(new THREE.ConeGeometry(0.06, 0.1, 14), m, bow, [0.05 * s, 0, 0]); w.rotation.z = s * Math.PI / 2; w.scale.set(1, 1, 0.55); }); this.mesh(S(0.03, 10, 8), m, bow, [0, 0, 0.01]); }
+    if (d.acc === 'bandana') { const m = this.mat(C.skyDeep, 0.7); this.mesh(new THREE.TorusGeometry(0.13, 0.03, 8, 20), m, body, [0, 0.55, 0.2], [1, 1, 0.8]).rotation.x = Math.PI / 2 - 0.5;
+      const tri = this.mesh(new THREE.ConeGeometry(0.09, 0.14, 3), m, body, [0, 0.47, 0.31]); tri.rotation.set(0.35 + Math.PI, 0, 0); tri.scale.set(1, 1, 0.35); }
+    if (d.acc === 'pearl') { const m = this.mat(0xfffaf0, 0.25, { metalness: 0.1 }); for (let i = 0; i < 11; i++) { const a = Math.PI * (0.1 + i * 0.08); this.mesh(S(0.022, 8, 6), m, body, [Math.cos(a) * 0.15, 0.55 - Math.sin(a) * 0.05, 0.18 + Math.sin(a) * 0.08]); } }
+    return { root, body, head, legs, tail, ears, eyes, top: 0.95, blinkAt: 1 + Math.random() * 3 };
+  };
+  P.make_cat = function (d) { // 앉아 있는 흰 고양이
+    const THREE = this.THREE, S = (q, w, h) => new THREE.SphereGeometry(q, w || 18, h || 14);
+    const fur = this.mat(d.color, 0.95), pink = this.mat(0xffb8cc, 0.8), dark = this.mat(0x3b3340, 0.5);
+    const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
+    this.mesh(S(0.2), fur, body, [0, 0.26, -0.02], [1.05, 1.2, 1]);
+    this.mesh(S(0.13, 14, 12), fur, body, [0, 0.36, 0.1], [1, 1.1, 0.8]); // 가슴
+    const legs = [-1, 1].map(s => { const g = new THREE.Group(); g.position.set(0.08 * s, 0.2, 0.13); body.add(g);
+      this.mesh(S(0.05, 10, 8), fur, g, [0, -0.06, 0.02], [1, 2.1, 1]); this.mesh(S(0.055, 10, 8), fur, g, [0, -0.15, 0.05], [1, 0.75, 1.3]); return g; });
+    [-1, 1].forEach(s => this.mesh(S(0.09, 12, 10), fur, body, [0.14 * s, 0.1, -0.05], [0.9, 0.7, 1.3])); // 뒷다리
+    const head = new THREE.Group(); head.position.set(0, 0.6, 0.06); body.add(head);
+    this.mesh(S(0.17), fur, head, [0, 0, 0], [1.15, 0.97, 1]);
+    [-1, 1].forEach(s => this.mesh(S(0.06, 12, 10), fur, head, [0.05 * s, -0.06, 0.13], [1, 0.8, 0.9])); // 볼살
+    this.mesh(S(0.02, 8, 6), pink, head, [0, -0.025, 0.17], [1.3, 0.9, 1]);
+    const ears = [-1, 1].map(s => { const e = new THREE.Group(); e.position.set(0.11 * s, 0.13, -0.01); e.rotation.z = -0.32 * s; head.add(e);
+      this.mesh(new THREE.ConeGeometry(0.065, 0.13, 4), fur, e, [0, 0.05, 0], [1, 1, 0.6]); this.mesh(new THREE.ConeGeometry(0.04, 0.08, 4), pink, e, [0, 0.04, 0.02], [1, 1, 0.4], false); return e; });
+    const eyes = this.petEyes(head, 0.07, 0.03, 0.135, 0.03);
+    [-1, 1].forEach(s => [0.02, -0.02].forEach(dy => { const w = this.mesh(new THREE.CylinderGeometry(0.003, 0.003, 0.14, 4), dark, head, [0.13 * s, -0.04 + dy, 0.12], null, false); w.rotation.z = Math.PI / 2 + dy * 4 * s; }));
+    const tail = new THREE.Group(); tail.position.set(0.12, 0.06, -0.2); body.add(tail);
+    const tt = this.mesh(new THREE.TorusGeometry(0.17, 0.035, 8, 20, Math.PI * 1.1), fur, tail, [0.08, 0, 0.05]); tt.rotation.x = Math.PI / 2; tt.rotation.z = -0.4;
+    return { root, body, head, legs, tail, ears, eyes, top: 0.85, cat: true, blinkAt: 1 + Math.random() * 3 };
+  };
+  P.make_chihuahua = function (d) { // 장모 치와와: 큰 귀 + 귀털 + 풍성한 꼬리
+    const THREE = this.THREE, S = (q, w, h) => new THREE.SphereGeometry(q, w || 18, h || 14);
+    const fur = this.mat(d.color, 1), soft = this.mat(0x3d3637, 1), red = this.mat(0xff6b6b, 0.6), dark = this.mat(0x0f0c0d, 0.35);
+    const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
+    this.mesh(S(0.15), fur, body, [0, 0.3, -0.02], [1, 0.9, 1.3]);
+    this.mesh(S(0.11, 14, 12), soft, body, [0, 0.3, 0.12], [1.1, 1.1, 0.8]); // 가슴 털
+    const legs = [[0.07, 0.1], [-0.07, 0.1], [0.07, -0.13], [-0.07, -0.13]].map(q => { const g = new THREE.Group(); g.position.set(q[0], 0.22, q[1]); body.add(g);
+      this.mesh(new THREE.CylinderGeometry(0.028, 0.024, 0.2, 8), fur, g, [0, -0.09, 0]); this.mesh(S(0.034, 8, 6), fur, g, [0, -0.19, 0.01]); return g; });
+    this.mesh(new THREE.TorusGeometry(0.085, 0.018, 6, 18), red, body, [0, 0.43, 0.12], [1, 1, 0.9]).rotation.x = Math.PI / 2 - 0.4; // 목걸이
+    const head = new THREE.Group(); head.position.set(0, 0.56, 0.16); body.add(head);
+    this.mesh(S(0.15), fur, head, [0, 0, 0], [1.08, 1, 1]); // 사과머리
+    this.mesh(S(0.065, 12, 10), soft, head, [0, -0.06, 0.12], [1, 0.8, 1]); // 주둥이
+    this.mesh(S(0.022, 8, 6), dark, head, [0, -0.04, 0.185]);
+    const eyes = this.petEyes(head, 0.068, 0.02, 0.12, 0.036);
+    const ears = [-1, 1].map(s => { const e = new THREE.Group(); e.position.set(0.1 * s, 0.1, -0.02); e.rotation.z = -0.55 * s; head.add(e);
+      this.mesh(new THREE.ConeGeometry(0.08, 0.2, 12), fur, e, [0, 0.09, 0], [1, 1, 0.45]); this.mesh(new THREE.ConeGeometry(0.05, 0.13, 10), this.mat(0x8a6b70, 0.9), e, [0, 0.07, 0.02], [1, 1, 0.3], false);
+      [0.02, 0.08, 0.14].forEach((y, i) => this.mesh(S(0.04, 8, 6), soft, e, [0.075 * s, y, -0.01], [0.8, 1.2, 0.8])); return e; }); // 귀털
+    const tail = new THREE.Group(); tail.position.set(0, 0.36, -0.2); body.add(tail);
+    const plume = this.mesh(S(0.08, 12, 10), soft, tail, [0, 0.12, -0.05], [0.8, 1.7, 0.9]); plume.rotation.x = -0.5;
+    return { root, body, head, legs, tail, ears, eyes, top: 0.88, blinkAt: 1 + Math.random() * 3 };
+  };
+  P.petTick = function (dt) {
+    if (!this.pets) return;
+    const t = this.clock, k = this.motion === 'full' ? 1 : this.motion === 'reduced' ? 0.4 : 0;
+    const dancing = this.anims.some(a => /^dance|celebrate/.test(a.name));
+    this.pets.forEach((p, j) => {
+      p.root.position.copy(p.home); p.root.rotation.y = p.d.ry; p.body.rotation.set(0, 0, 0);
+      p.body.scale.y = 1 + Math.sin(t * 2.6 + j) * 0.02 * k;
+      p.head.rotation.set(Math.sin(t * 0.8 + j * 1.7) * 0.06 * k, Math.sin(t * 0.45 + j) * 0.25 * k, Math.sin(t * 0.6 + j * 2.3) * 0.12 * k);
+      const wag = p.cat ? Math.sin(t * 1.4 + p.wagPh) * 0.25 : Math.sin(t * (dancing || p.hop > 0 ? 22 : 9) + p.wagPh) * 0.55;
+      p.tail.rotation.y = wag * k;
+      p.ears.forEach((e, i) => { e.rotation.x = Math.sin(t * 1.7 + i + j) * 0.06 * k; });
+      if (dancing && k) { p.root.position.y += Math.abs(Math.sin(t * 6 + j * 0.9)) * 0.12 * k; p.body.rotation.z = Math.sin(t * 3 + j) * 0.12 * k; }
+      if (p.hop > 0) { p.hop = Math.max(0, p.hop - dt); const q = 1 - p.hop / 1.1;
+        p.root.position.y += Math.abs(Math.sin(q * Math.PI * 2)) * 0.32 * Math.max(k, 0.3); p.root.rotation.y = p.d.ry + Math.sin(q * Math.PI) * Math.PI * 2 * (k ? 1 : 0);
+        p.ears.forEach((e, i) => e.rotation.x = -Math.sin(q * Math.PI * 4) * 0.4); }
+      if (k) { p.blinkAt -= dt; if (p.blinkAt < 0) { p.blinkAt = 2 + Math.random() * 4; p.blinkT = 0.15; } }
+      const bl = p.blinkT > 0 ? (p.blinkT -= dt, 0.15) : 1.1; p.eyes.forEach(e => e.scale.y = bl);
+    });
+  };
+  P.petTap = function (i) {
+    const p = this.pets[i]; if (!p) return;
+    p.hop = 1.1; const w = p.root.position; this.spawn('heart', w.x, w.y + p.top * p.root.scale.y + 0.35, w.z);
+    if (this.onPetTap) this.onPetTap(p.d); this.kick();
   };
 
   // ---------- 애니메이션 ----------
@@ -711,12 +825,11 @@
       if (b.blinkT > 0) { b.blinkT -= dt; const q = Math.max(0, b.blinkT) / 0.16; b.eyes.forEach(e => e.scale.y = 0.15 + Math.abs(q - 0.5) * 2 * 1.0); }
       else b.eyes.forEach(e => e.scale.y = 1.15);
     });
-    if (this.pet) this.pet.rotation.y = 0.8 + Math.sin(t * 0.7) * 0.3 * k;
   };
   P.frame = function () {
     const now = performance.now(), dt = Math.min(0.05, (now - this.last) / 1000); this.last = now;
     this.clock += dt;
-    this.resetPose(); this.idle(dt);
+    this.resetPose(); this.idle(dt); this.petTick(dt);
     this.anims = this.anims.filter(a => !this.applyAnim(a, dt * (a.k < 1 ? 0.9 : 1)));
     // 이펙트
     for (let i = this.fx.children.length - 1; i >= 0; i--) {
@@ -740,7 +853,7 @@
     const loop = () => {
       if (!active()) { this.running = false; return; }
       this.frame();
-      const busy = this.anims.length || this.fx.children.some(f => !f.userData.still);
+      const busy = this.anims.length || this.fx.children.some(f => !f.userData.still) || (this.pets || []).some(p => p.hop > 0);
       if (this.motion === 'off' && !busy) { this.running = false; return; } // 정지 상태에서는 렌더링 멈춤
       if (this.low && !busy) { this.running = false; setTimeout(() => this.kick(), 120); return; } // 저사양: 약 8fps idle
       requestAnimationFrame(loop);

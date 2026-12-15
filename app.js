@@ -131,6 +131,7 @@ function initHome3D() {
     homeWorld.setOutfit(S.house.outfit); homeWorld.setColors(S.house);
     homeWorld.setNames(S.profile.him.bearName || nm('him'), S.profile.her.bearName || nm('her'));
     homeWorld.onTap = (who, part) => { if (part === 'head') toast((S.profile[who].bearName || nm(who)) + ' 곰이 부끄러워해요'); };
+    homeWorld.onPetTap = petToast;
     situationAnim();
   } catch (e) { console.error(e); homeWorld = null; $('#hero').innerHTML = '<div class="fallback"><div>' + IC.bearEmpty + '<b>3D를 불러오지 못했어요</b></div></div><div class="names" id="heroNames"></div>'; heroNames(); }
 }
@@ -171,6 +172,7 @@ function initMain3D() {
     mainWorld.setOutfit(S.house.outfit);
     mainWorld.setNames(S.profile.him.bearName || nm('him'), S.profile.her.bearName || nm('her'));
     mainWorld.onTap = (who, part) => { if (part === 'head') toast((S.profile[who].bearName || nm(who)) + ' 곰이 부끄러워해요'); };
+    mainWorld.onPetTap = petToast;
     setTimeout(() => mainWorld && mainWorld.play('greet'), 600);
   } catch (e) { console.error(e); mainWorld = null; }
 }
@@ -1083,6 +1085,16 @@ async function tripLoad(reset) {
   } catch (e) { if (box()) box().innerHTML = '<div class="warn">검색하지 못했어요 (' + esc(e.message) + ').</div>'; }
 }
 
+// 반려동물 눌렀을 때
+const PET_LINES = {
+  ari: ['아리가 꼬리를 살랑살랑 흔들어요', '아리가 골골송을 불러요', '아리가 눈을 천천히 깜빡여요 (사랑한다는 뜻이래요)'],
+  jjokkomi: ['쪼꼬미 엄마가 아이들을 챙겨요', '쪼꼬미가 꼬리를 흔들어요', '쪼꼬미가 간식 냄새를 맡았어요'],
+  ddonggeul: ['똥글이가 동글동글 뛰어요', '똥글이가 공 던져 달래요', '똥글이가 배를 보여 줘요'],
+  jjokko: ['쪼꼬가 리본 자랑해요', '쪼꼬가 폴짝폴짝 뛰어요', '쪼꼬가 안아 달래요'],
+  kkakka: ['까까가 귀를 쫑긋 세웠어요', '까까가 왈! 하고 짖어요', '까까가 꼬리를 붕붕 흔들어요']
+};
+function petToast(d) { const L = PET_LINES[d.key] || [d.name + '가 좋아해요']; toast('🐾 ' + L[Math.floor(Math.random() * L.length)]); }
+
 // ---------- 동작 ----------
 const notReady = (what, why) => openSheet('<h2>' + esc(what) + '<button class="btn sm line" data-act="close">닫기</button></h2><span class="chip yel">연결 필요</span><p class="muted" style="margin-top:10px">' + why + '</p>');
 const A = {
@@ -1365,5 +1377,5 @@ function applyExt(st) {
 // 하루가 바뀌면 자동 갱신 (한국 날짜 기준)
 let lastDay = today();
 setInterval(() => { const t = today(); if (t !== lastDay) { lastDay = t; render(); } }, 60000);
-window.__cd = { get state() { return S; }, get mainWorld() { return mainWorld; }, A, render };
+window.__cd = { get state() { return S; }, get mainWorld() { return mainWorld; }, get homeWorld() { return homeWorld; }, A, render };
 }

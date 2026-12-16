@@ -286,6 +286,7 @@ function renderHome() {
   ).sort((a, b) => a.date.localeCompare(b.date));
   const rew = rewards(), newest = rew.filter(r => r.got).slice(-1)[0];
   let html = countCard(); void n;
+  html += '<button class="card tint" style="display:flex;align-items:center;gap:12px;width:100%;text-align:left" data-act="todo"><span style="font-size:30px">🎲</span><span class="grow"><b style="font-size:16px">오늘 뭐 하지?</b><span class="tiny" style="display:block">지금 시간·날씨·위치에 맞춰 곰이 골라 줘요</span></span><span class="chip pink">뽑기</span></button>';
   html += '<div class="card"><h2>다가오는 날<button class="more" data-act="go" data-t="cal">캘린더</button></h2>' +
     anns.map(a => '<div class="dd"><span class="badge' + (a.dday === 0 ? ' today' : '') + '">' + CD.dLabel(a.dday) + '</span><div class="grow"><b>' + esc(a.title) + '</b><div class="tiny">' + CD.korDate(a.date, true) + '</div></div></div>').join('') + '</div>';
   // 다음 데이트
@@ -1080,10 +1081,118 @@ function themeArea() { // 검색에 붙일 지역 이름: "강원 강릉시 ..."
 async function themeSearch(key, c, rad, area) {
   const T = THEMES[key], seen = {}, out = [];
   for (const kw of T.kws) {
-    const res = await kSearch({ kw: area + ' ' + (petOnly ? '애견동반 ' : '') + kw, cat: T.cat, c, radius: rad, sort: 'acc' }).catch(() => ({ list: [] }));
+    const res = await kSearch({ kw: (area ? area + ' ' : '') + (petOnly ? '애견동반 ' : '') + kw, cat: T.cat, c, radius: rad, sort: 'acc' }).catch(() => ({ list: [] }));
     res.list.forEach(x => { if (seen[x.id] || BAD.test(x.cat + x.name) || (T.skip && T.skip.test(x.group)) || (T.need && !T.need.test(x.cat + x.name))) return; seen[x.id] = 1; out.push(x); });
   }
   return out;
+}
+
+// 오늘 뭐 하지? (시간·날씨·위치 + 위시 + 카카오 장소)
+let todo = { mode: 'auto', seq: 0, pick: null, c: null };
+const HOME_IDEAS = [
+  { e: '🎬', t: '같이 영화 보기', d: '둘 다 안 본 영화 하나 골라서 불 끄고 보기.' },
+  { e: '🍳', t: '같이 요리하기', d: '냉장고 재료로 한 끼 같이 만들어 봐요.' },
+  { e: '🛵', t: '배달 시켜 먹고 뒹굴기', d: '먹고 싶은 메뉴 하나씩 말하고 가위바위보로 정하기.' },
+  { e: '💌', t: '서로에게 편지 쓰기', d: '열리는 날을 정해 두면 그날까지 숨겨져요.', act: 'letterNew', btn: '편지 쓰기' },
+  { e: '📸', t: '사진 보며 추억 정리', d: '우리 기록에 사진이랑 한 줄씩 남겨요.', act: 'go', t2: 'mem', btn: '우리 기록 열기' },
+  { e: '🎲', t: '보드게임·카드게임', d: '지는 사람이 설거지!' },
+  { e: '🎧', t: '플레이리스트 바꿔 듣기', d: '요즘 꽂힌 노래 5곡씩 서로 들려주기.' },
+  { e: '🗺', t: '다음 데이트 계획 짜기', d: '가고 싶은 곳에서 골라서 일정 만들어 봐요.', act: 'newDate', btn: '데이트 만들기' },
+  { e: '🐾', t: '아이들이랑 산책', d: '다녀와서 산책 기록도 남겨요.', act: 'walkSheet', btn: '산책 기록', walk: true }
+];
+const hourLabel = h => h === 12 ? '낮 12시' : (h < 12 ? '오전 ' : '오후 ') + (h % 12 || 12) + '시';
+function todoSlot(h, w) {
+  const bad = w.wet || w.cold || w.hot;
+  if (h < 10) return { n: '아침', why: '아침엔 브런치 한 끼', qs: [{ kw: '브런치' }], stay: 70 };
+  if (h < 14) return { n: '점심', why: '점심 먹을 시간', qs: [{ cat: 'FD6' }], food: 1, stay: 70 };
+  if (h < 17) return bad ? { n: '오후', why: (w.wet ? '비 소식이 있어서' : w.cold ? '추워서' : '더워서') + ' 실내 위주로', qs: [{ cat: 'CE7' }, { cat: 'CT1' }, { kw: '공방' }, { kw: '실내 데이트' }], stay: 80 }
+    : { n: '오후', why: '걷기 좋은 오후', qs: [{ cat: 'CE7' }, { cat: 'AT4' }, { kw: '공원' }], stay: 80 };
+  if (h < 21) return { n: '저녁', why: '저녁 먹을 시간', qs: [{ cat: 'FD6' }], food: 1, stay: 80 };
+  return { n: '밤', why: bad ? '밤이라 가볍게 실내로' : '밤엔 한잔이나 야경', qs: [{ kw: '술집' }, { kw: '디저트 카페' }].concat(bad ? [] : [{ theme: 'night' }]), stay: 60 };
+}
+async function todoSheet(again) {
+  const seq = ++todo.seq, h = Math.floor(CD.seoulNowMinutes() / 60);
+  const chip = (k, n) => '<button class="chip' + (todo.mode === k ? ' on' : ' gray') + '" data-act="todoMode" data-k="' + k + '">' + n + '</button>';
+  openSheet('<h2>🎲 오늘 뭐 하지?<button class="btn sm line" data-act="close">닫기</button></h2>' +
+    '<div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:6px">' + chip('auto', '🐻 알아서') + chip('out', '🚶 나가서') + chip('home', '🏠 집에서') + '</div>' +
+    (todo.mode !== 'home' ? '<p class="tiny">어디 근처?</p>' + baseChips(recBase, 'todoBase') : '') +
+    '<div id="todoBox"><div class="card tint" style="text-align:center;padding:22px"><p class="tiny">곰이 고르는 중…</p><p id="todoSpin" style="font-size:22px;font-weight:800;margin-top:6px">🎲</p></div></div>');
+  if (homeWorld) homeWorld.play('roulette');
+  const box = () => seq === todo.seq ? document.getElementById('todoBox') : null;
+  let c = null, wx = null, w = { wet: false, cold: false, hot: false };
+  try { c = await resolveBase(recBase); } catch (e) { if (todo.mode === 'out') { if (box()) box().innerHTML = locHelpHtml(e, 'todoBase'); return; } }
+  if (c) { try { wx = await getWeather(c); const cur = wx.current || {}, pr = ((wx.daily || {}).precipitation_probability_max || [])[0];
+    w = { wet: cur.weather_code >= 51 || pr >= 60, cold: cur.apparent_temperature < 3, hot: cur.apparent_temperature > 29, t: Math.round(cur.temperature_2m), s: WMO(cur.weather_code) }; } catch (e) { } }
+  const late = h >= 23 || h < 7, mode = todo.mode === 'auto' ? (!c || late || (w.wet && w.cold) ? 'home' : 'out') : todo.mode;
+  const wxTxt = w.s ? ' · ' + w.t + '°C ' + w.s : '';
+  const autoWhy = todo.mode === 'auto' && mode === 'home' ? (!c ? '위치를 몰라서 집에서 할 거리로' : late ? '늦은 시간이라 집에서' : '비 오고 추워서 집에서') : '';
+  let cands = [];
+  if (mode === 'home') {
+    const pets = petList().filter(p => !p.hidden).length, walkOK = pets && !w.wet && !late && h >= 7 && h < 21;
+    S.wish.filter(x => x.type === '영화' || x.type === '음악').forEach(x => cands.push({ home: 1, e: x.type === '영화' ? '🎬' : '🎧', t: x.name, d: '가고 싶은 곳(위시)에 담아 둔 ' + x.type + (x.reason ? ' · ' + x.reason : ''), link: x.link, wish: 1 }));
+    HOME_IDEAS.filter(x => !x.walk || walkOK).forEach(x => cands.push(Object.assign({ home: 1 }, x)));
+    for (let i = cands.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [cands[i], cands[j]] = [cands[j], cands[i]]; }
+    const wi = cands.findIndex(x => x.wish); if (wi > 0 && Math.random() < 0.6) cands.unshift(cands.splice(wi, 1)[0]);
+  } else {
+    const sl = todoSlot(h, w);
+    if (!(await kakaoOK())) { if (box()) box().innerHTML = '<div class="warn">장소 검색(카카오)을 불러오지 못했어요. 인터넷 연결을 확인하고 다시 뽑아 주세요.</div><button class="btn wide" style="margin-top:10px" data-act="todo">다시 뽑기</button>'; return; }
+    let all = [];
+    for (const q of sl.qs) {
+      const rad = q.cat === 'FD6' || q.cat === 'CE7' || /브런치|술집|디저트/.test(q.kw || '') ? 1500 : 4000;
+      if (q.theme) { all = all.concat((await themeSearch(q.theme, c, 8000, '')).slice(0, 8).map(p => Object.assign(p, { night: 1 }))); continue; }
+      const kq = Object.assign({}, q); if (petOnly && kq.kw) kq.kw = '애견동반 ' + kq.kw; else if (petOnly) { kq.kw = '애견동반 ' + ({ FD6: '식당', CE7: '카페', CT1: '실내', AT4: '가볼만한곳' }[q.cat] || ''); }
+      for (const pg of [1, 2]) { const r = await kSearch(Object.assign({ c, radius: rad, sort: 'acc', page: pg }, kq)).catch(() => ({ list: [] })); all = all.concat(r.list); if (!r.more) break; }
+    }
+    const seen = {}; all = all.filter(p => !seen[p.id] && (seen[p.id] = 1) && !BAD.test(p.cat + p.name) && p.group !== 'PK6' && p.group !== 'AD5' && !(sl.food && /카페|베이커리|제과|디저트|아이스크림|떡|간식/.test(p.cat)));
+    // 위쪽(정확도 높은) 결과에 가중치를 두고 섞기
+    all = all.map((p, i) => ({ p, s: Math.random() * (1 + i / 30) })).sort((a, b) => a.s - b.s).map(x => x.p);
+    cands = all.map(p => ({ p, why: sl.why, stay: sl.stay }));
+    const W = S.wish.filter(x => (sl.food ? x.type === '맛집' : /카페|이색|드라이브|맛집/.test(x.type)) && (x.likes && x.likes.him && x.likes.her || Math.random() < 0.5));
+    if (W.length && Math.random() < 0.35) { const x = W[Math.floor(Math.random() * W.length)]; cands.unshift({ wishItem: x, why: '가고 싶은 곳에 담아 둔 ' + x.type }); }
+    todo.slot = sl;
+  }
+  if (!box()) return;
+  if (!cands.length) { box().innerHTML = '<p class="muted">근처에서 고를 곳을 못 찾았어요. 다른 위치를 고르거나 🏠 집에서를 눌러 보세요.</p>'; return; }
+  // 이름이 빠르게 바뀌다가 멈추는 연출
+  const names = cands.slice(0, 10).map(x => x.p ? x.p.name : x.wishItem ? x.wishItem.name : x.e + ' ' + x.t);
+  for (let i = 0; i < 9; i++) { const el = document.getElementById('todoSpin'); if (!el || seq !== todo.seq) return; el.textContent = names[i % names.length]; await new Promise(r => setTimeout(r, 70 + i * 18)); }
+  if (!box()) return;
+  const top = cands[0]; todo.pick = top; todo.c = c; kCache = [];
+  const head = '<p class="tiny" style="text-align:center">' + hourLabel(h) + wxTxt + (autoWhy ? ' → ' + autoWhy : top.why ? ' → ' + esc(top.why) : '') + '</p>';
+  let html;
+  if (top.home) {
+    html = '<div class="card tint" style="text-align:center;padding:18px">' + head + '<p style="font-size:40px;margin:8px 0 2px">' + top.e + '</p><p style="font-size:22px;font-weight:800">' + esc(top.t) + '</p><p class="muted" style="margin-top:6px">' + esc(top.d) + '</p>' +
+      (top.link ? '<p class="links" style="justify-content:center;margin-top:8px"><a href="' + esc(top.link) + '" target="_blank" rel="noopener">링크 열기</a></p>' : '') +
+      (top.act ? '<button class="btn sm" style="margin-top:12px" data-act="' + top.act + '"' + (top.t2 ? ' data-t="' + top.t2 + '"' : '') + '>' + top.btn + '</button>' : '') + '</div>' +
+      '<p class="tiny" style="margin:12px 0 4px">이런 것도 있어요</p>' + cands.slice(1, 4).map(x => '<div class="list-row"><span style="font-size:20px">' + x.e + '</span><div class="grow"><b>' + esc(x.t) + '</b><div class="tiny">' + esc(x.d) + '</div></div></div>').join('');
+  } else if (top.wishItem) {
+    const x = top.wishItem;
+    html = '<div class="card tint" style="text-align:center;padding:18px">' + head + '<p style="font-size:22px;font-weight:800;margin-top:8px">' + esc(x.name) + '</p><p class="muted">' + esc(x.type) + (x.reason ? ' · ' + esc(x.reason) : '') + '</p>' +
+      '<p class="links" style="justify-content:center;margin-top:8px">' + (x.link ? '<a href="' + esc(x.link) + '" target="_blank" rel="noopener">링크 열기</a>' : '') + '<a href="' + esc(naverSearch(x.name, c)) + '" target="_blank" rel="noopener">네이버에서 찾기</a></p></div>' +
+      '<p class="tiny" style="margin:12px 0 4px">근처에는 이런 곳도 있어요 (카카오)</p>' + cands.slice(1, 4).map(y => kCard(y.p, c, true)).join('');
+  } else {
+    const p = top.p, i = kCache.push(p) - 1;
+    html = '<div class="card tint" style="text-align:center;padding:18px">' + head + '<p style="font-size:22px;font-weight:800;margin-top:8px">' + (p.night ? '🌃 ' : '') + esc(p.name) + '</p><p class="muted">' + esc(p.kind) + (distTxt(p, c) ? ' · ' + distTxt(p, c) : '') + '</p><p class="tiny">' + esc(p.addr) + '</p>' +
+      '<p class="links" style="justify-content:center;margin-top:8px">' + (p.url ? '<a href="' + esc(p.url) + '" target="_blank" rel="noopener">상세·리뷰</a>' : '') + '<a href="' + esc(kakaoTo(p)) + '" target="_blank" rel="noopener">길찾기</a><a href="#" data-act="kWish" data-i="' + i + '">♥ 가고 싶은 곳</a></p>' +
+      '<button class="btn sm" style="margin-top:12px" data-act="todoMake">오늘 데이트에 넣기</button></div>' +
+      '<p class="tiny" style="margin:12px 0 4px">이런 곳도 있어요</p>' + cands.slice(1, 4).map(y => y.p ? kCard(y.p, c, true) : '').join('') +
+      (petOnly ? '<div class="warn info" style="margin-top:8px">🐾 "애견동반"으로 검색한 결과예요. 동반 가능 여부는 가기 전에 꼭 확인해 주세요.</div>' : '');
+  }
+  box().innerHTML = html + '<button class="btn wide" style="margin-top:12px" data-act="todo">🎲 다시 뽑기</button>' +
+    '<p class="tiny" style="margin-top:8px">' + (top.home ? '집에서 할 거리는 앱에 넣어 둔 목록과 위시(영화·음악)에서 골라요.' : '카카오 장소 검색에서 지금 시간·날씨에 맞는 곳을 골라요. 영업 여부는 "상세·리뷰"에서 확인해 주세요.') + '</p>';
+}
+function todoMake() {
+  const p = todo.pick && todo.pick.p; if (!p) return; const t = today();
+  let d = S.dates.find(x => x.date === t);
+  if (!d) { const now = CD.seoulNowMinutes(), st = Math.ceil((now + 30) / 30) * 30;
+    d = { id: uid(), places: [], segs: {}, expenses: [], checklist: [], status: 'planned', createdBy: S.me, privMemo: {}, title: '오늘 데이트', date: t, days: 1, startTime: mm2hm(Math.min(st, 23 * 60)), endTime: mm2hm(Math.min(st + 180, 23 * 60 + 59)), region: '', transport: 'car',
+      origin: { name: '출발지' }, origin2: { name: '' }, meet: '', final: { name: '' }, budget: null, memo: '"오늘 뭐 하지?"에서 만든 데이트', updatedBy: S.me, updatedAt: Date.now() };
+    S.dates.push(d); }
+  d.places = d.places || []; if (d.places.some(x => x.name === p.name)) return toast('이미 들어 있어요.');
+  const cat = p.night ? '관광지' : kCatToApp(p) === '기타' ? '관광지' : kCatToApp(p);
+  d.places.push({ id: uid(), addedBy: S.me, name: p.name, lat: p.lat, lng: p.lng, address: p.addr, phone: p.phone, link: p.url || kakaoPin(p), source: 'kakao', category: cat, day: 1, stayMin: (todo.slot && todo.slot.stay) || 70,
+    reservation: { status: 'none' }, parking: {}, lodging: {}, memo: '오늘 뭐 하지? · 카카오 장소 · ' + p.cat, verifiedAt: '', updatedBy: S.me });
+  save('오늘 데이트에 추가: ' + p.name); closeSheet(); route.dateId = d.id; route.sub = 'route'; go('date'); toast('「' + d.title + '」에 ' + p.name + ' 넣었어요');
 }
 
 const TRIP = [['AT4', '볼거리'], ['FD6', '맛집'], ['CE7', '카페'], ['CT1', '문화·전시'], ['AD5', '숙소'], ['PK6', '주차장']];
@@ -1124,7 +1233,7 @@ async function buildCourse(shuffle) {
   const slots = COURSE_SLOTS(season), used = {}, picks = [];
   for (const sl of slots) {
     let pool = sl.theme ? await themeSearch(sl.theme, c, rad, area) : [];
-    if (pool.length < 3 && sl.at) { const r0 = await kSearch({ kw: area + ' ' + (petOnly && sl.at !== 'AT4' ? '애견동반 ' : '') + sl.kw, cat: sl.at, c, radius: rad, sort: 'acc' }).catch(() => ({ list: [] })); pool = pool.concat(r0.list.filter(x => !BAD.test(x.cat + x.name))); }
+    if (pool.length < 3 && sl.at) { const r0 = await kSearch({ kw: (area ? area + ' ' : '') + (petOnly && sl.at !== 'AT4' ? '애견동반 ' : '') + sl.kw, cat: sl.at, c, radius: rad, sort: 'acc' }).catch(() => ({ list: [] })); pool = pool.concat(r0.list.filter(x => !BAD.test(x.cat + x.name))); }
     const food = k => k === 'lunch' || k === 'dinner' || k === 'cafe';
     if (sl.k === 'lunch' || sl.k === 'dinner') pool = pool.filter(x => !/제과|베이커리|카페|디저트|아이스크림|간식|떡/.test(x.cat));
     pool = pool.filter(x => !used[x.id] && !picks.some(p => p.p.name === x.name || (!food(sl.k) && !food(p.sl.k) && CD.straightKm(p.p, x) < 0.7))).slice(0, 12); // 비슷한 곳(700m 안 볼거리) 겹치지 않게
@@ -1355,6 +1464,7 @@ const A = {
     const t = { 카페: '카페', 디저트: '카페', 음식점: '맛집', 술집: '맛집', 호텔: '숙소', 모텔: '숙소', 펜션: '숙소' }[kCatToApp(p)] || '여행지';
     S.wish.push({ id: uid(), type: t, name: p.name, link: p.url || kakaoPin(p), reason: (trip.q ? trip.q + ' · ' : '') + p.kind, by: S.me, likes: { [S.me]: true } }); save('위시 추가: ' + p.name); toast('♥ 가고 싶은 곳에 담았어요'); b.outerHTML = '<span class="chip pink">담음</span>'; },
   ai: () => recSheet(),
+  todo: () => todoSheet(), todoMode: b => { todo.mode = b.dataset.k; todoSheet(); }, todoBase: b => { recBase = b.dataset.k; todoSheet(); }, todoMake: () => todoMake(),
   recCat: b => { recCat = b.dataset.k; recSheet(); },
   recBase: b => { recBase = b.dataset.k; recSheet(); },
   parkBase: b => parkingSheet(b.dataset.k),
@@ -1376,7 +1486,7 @@ const A = {
       box.innerHTML = list.length ? list.map((x, i) => '<button class="card" style="width:100%;text-align:left;padding:12px;margin:6px 0" data-act="placePick" data-i="' + i + '" data-ret="' + (b.dataset.ret || '') + '"><b>' + esc(x.name) + '</b><p class="tiny">' + esc(x.addr) + '</p></button>').join('') : '<p class="muted">찾지 못했어요. 다른 이름으로 해 보세요.</p>';
     } catch (e) { box.innerHTML = '<div class="warn">검색하지 못했어요 (' + esc(e.message) + ').</div>'; } },
   placePick: b => { const x = (window.__geo || [])[+b.dataset.i]; if (!x) return; customBase = x; const ret = b.dataset.ret;
-    if (ret === 'recBase') { recBase = 'custom'; recSheet(); } else if (ret === 'mapRetry') { mapSheet(x); }
+    if (ret === 'recBase') { recBase = 'custom'; recSheet(); } else if (ret === 'todoBase') { recBase = 'custom'; todoSheet(); } else if (ret === 'mapRetry') { mapSheet(x); }
     else { parkBase = 'custom'; parkingSheet('custom'); } },
   mapPark: () => parkingSheet('gps'),
   newDate: () => dateEditor(),
